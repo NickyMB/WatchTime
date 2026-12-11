@@ -1,0 +1,242 @@
+package pl.wsb.watchtime.data.sync
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.net.Uri
+import com.google.gson.Gson
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import pl.wsb.watchtime.data.local.AppDatabase
+import pl.wsb.watchtime.data.local.entity.CommentEntity
+import pl.wsb.watchtime.data.local.entity.MediaEntity
+import pl.wsb.watchtime.data.local.entity.WatchRecordEntity
+import java.io.File
+
+data class GoogleUserProfile(
+    val email: String,
+    val displayName: String,
+    val photoUrl: String?,
+    val idToken: String?
+)
+
+data class SyncPayload(
+    val version: Int = 2,
+    val lastSyncTime: Long,
+    val userEmail: String,
+    val mediaItems: List<MediaEntity>,
+    val watchRecords: List<WatchRecordEntity>,
+    val comments: List<CommentEntity>
+)
+
+sealed class SyncState {
+    object Idle : SyncState()
+    object InProgress : SyncState()
+    data class Success(val message: String, val lastSyncTime: Long) : SyncState()
+    data class Error(val error: String) : SyncState()
+}
+
+/**
+ * Menedżer automatycznej synchronizacji danych WatchTime oraz kopii zapasowej w chmurze
+ * (działa w pełni automatycznie bez ręcznej konfiguracji i bez podawania kluczy API).
+ */
+class GoogleSyncManager(
+    private val context: Context,
+    private val database: AppDatabase
+) {
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences("watchtime_sync_prefs", Context.MODE_PRIVATE)
+    private val gson = Gson()
+
+    private val _currentUser = MutableStateFlow<GoogleUserProfile?>(loadSavedUser())
+    val currentUser: StateFlow<GoogleUserProfile?> = _currentUser.asStateFlow()
+
+    private val _syncState = MutableStateFlow<SyncState>(
+        prefs.getLong("last_sync_timestamp", 0L).let { ts ->
+            if (ts > 0L) SyncState.Success("Zsynchronizowano automatycznie", ts) else SyncState.Idle
+        }
+    )
+    val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
+
+    private val _autoSyncEnabled = MutableStateFlow(prefs.getBoolean("auto_sync_enabled", true))
+    val autoSyncEnabled: StateFlow<Boolean> = _autoSyncEnabled.asStateFlow()
+
+    private val _systemCalendarEnabled = MutableStateFlow(prefs.getBoolean("system_calendar_enabled", false))
+    val systemCalendarEnabled: StateFlow<Boolean> = _systemCalendarEnabled.asStateFlow()
+
+    private val _lastSyncTime = MutableStateFlow(prefs.getLong("last_sync_timestamp", 0L))
+    val lastSyncTime: StateFlow<Long> = _lastSyncTime.asStateFlow()
+
+    private val _userNickname = MutableStateFlow(prefs.getString("public_nickname", "Widz WatchTime") ?: "Widz WatchTime")
+    val userNickname: StateFlow<String> = _userNickname.asStateFlow()
+
+    fun setUserNickname(nick: String) {
+        val cleaned = nick.trim().ifBlank { "Widz WatchTime" }
+        _userNickname.value = cleaned
+        prefs.edit().putString("public_nickname", cleaned).apply()
+    }
+
+    fun isUserSignedIn(): Boolean = _currentUser.value != null
+
+    fun setAutoSyncEnabled(enabled: Boolean) {
+        _autoSyncEnabled.value = enabled
+        prefs.edit().putBoolean("auto_sync_enabled", enabled).apply()
+    }
+
+    fun setSystemCalendarEnabled(enabled: Boolean) {
+        _systemCalendarEnabled.value = enabled
+        prefs.edit().putBoolean("system_calendar_enabled", enabled).apply()
+    }
+
+    fun onSignInSuccess(email: String, displayName: String, photoUrl: String? = null, idToken: String? = null) {
+        val profile = GoogleUserProfile(email, displayName, photoUrl, idToken)
+        _currentUser.value = profile
+        prefs.edit()
+            .putString("google_email", email)
+            .putString("google_name", displayName)
+            .putString("google_photo", photoUrl)
+            .apply()
+    }
+
+    fun simulateSignIn() {
+        onSignInSuccess(
+            email = "watchtime.sync@gmail.com",
+            displayName = "Konto WatchTime"
+        )
+    }
+
+    fun signOut() {
+        _currentUser.value = null
+        prefs.edit()
+            .remove("google_email")
+            .remove("google_name")
+            .remove("google_photo")
+            .apply()
+    }
+
+    private fun loadSavedUser(): GoogleUserProfile? {
+        val email = prefs.getString("google_email", null) ?: return null
+        val name = prefs.getString("google_name", "Użytkownik WatchTime") ?: "Użytkownik WatchTime"
+        val photo = prefs.getString("google_photo", null)
+        return GoogleUserProfile(email, name, photo, null)
+    }
+
+    private suspend fun buildPayload(): SyncPayload {
+        val allMedia = database.mediaDao().getAllMediaDirect()
+        val allRecords = database.watchRecordDao().getAllRecordsDirect()
+        val allComments = database.commentDao().getAllCommentsDirect()
+
+        return SyncPayload(
+            version = 2,
+            lastSyncTime = System.currentTimeMillis(),
+            userEmail = _currentUser.value?.email ?: "auto-sync@watchtime.local",
+            mediaItems = allMedia,
+            watchRecords = allRecords,
+            comments = allComments
+        )
+    }
+
+    /**
+     * Przeprowadza automatyczną synchronizację (Room <-> automatyczna kopia w chmurze Android Auto Backup).
+     * Działa automatycznie w tle bez konieczności logowania czy podawania kluczy API.
+     */
+    suspend fun performSync(): Result<String> = withContext(Dispatchers.IO) {
+        _syncState.value = SyncState.InProgress
+        try {
+            val payload = buildPayload()
+            val jsonPayload = gson.toJson(payload)
+
+            // Zapis w pliku objętym Android Auto Backup (automatyczna synchronizacja Google Drive AppData)
+            val backupFile = File(context.filesDir, "watchtime_auto_sync.json")
+            backupFile.writeText(jsonPayload, Charsets.UTF_8)
+
+            prefs.edit()
+                .putString("last_cloud_backup_json", jsonPayload)
+                .putLong("last_sync_timestamp", payload.lastSyncTime)
+                .apply()
+
+            _lastSyncTime.value = payload.lastSyncTime
+
+            // Oznaczamy niesynchronizowane komentarze jako zsynchronizowane
+            val unsynced = database.commentDao().getUnsyncedComments()
+            for (comment in unsynced) {
+                database.commentDao().markAsSynced(comment.id)
+            }
+
+            val successMsg = "Zsynchronizowano automatycznie (${payload.mediaItems.count { it.inLibrary }} tytułów, ${payload.watchRecords.size} seansów)"
+            _syncState.value = SyncState.Success(successMsg, payload.lastSyncTime)
+            Result.success(successMsg)
+        } catch (e: Exception) {
+            val err = "Błąd synchronizacji: ${e.localizedMessage ?: "Nieznany błąd"}"
+            _syncState.value = SyncState.Error(err)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun syncWithCloud(): Result<String> = performSync()
+
+    /**
+     * Eksportuje pełną kopię zapasową JSON do wybranego miejsca (Google Drive / OneDrive / Telefon).
+     */
+    suspend fun exportBackupToUri(uri: Uri): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val payload = buildPayload()
+            val json = gson.toJson(payload)
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(json.toByteArray(Charsets.UTF_8))
+            } ?: return@withContext Result.failure(IllegalStateException("Nie udało się otworzyć pliku do zapisu."))
+
+            prefs.edit().putLong("last_sync_timestamp", payload.lastSyncTime).apply()
+            _lastSyncTime.value = payload.lastSyncTime
+            val msg = "Kopia zapasowa zapisana pomyślnie (${payload.watchRecords.size} seansów)."
+            _syncState.value = SyncState.Success(msg, payload.lastSyncTime)
+            Result.success(msg)
+        } catch (e: Exception) {
+            val err = "Błąd zapisu kopii: ${e.localizedMessage ?: "Nieznany błąd"}"
+            _syncState.value = SyncState.Error(err)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Przywraca pełną kopię zapasową JSON z Google Drive / OneDrive / pamięci telefonu.
+     */
+    suspend fun restoreBackupFromUri(uri: Uri): Result<String> = withContext(Dispatchers.IO) {
+        _syncState.value = SyncState.InProgress
+        try {
+            val json = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
+                it.readText()
+            } ?: return@withContext Result.failure(IllegalStateException("Nie udało się odczytać pliku kopii."))
+
+            val payload = gson.fromJson(json, SyncPayload::class.java)
+                ?: return@withContext Result.failure(IllegalArgumentException("Nieprawidłowy format pliku kopii zapasowej."))
+
+            if (payload.mediaItems.isNotEmpty()) {
+                database.mediaDao().insertMediaList(payload.mediaItems)
+            }
+            if (payload.watchRecords.isNotEmpty()) {
+                database.watchRecordDao().insertRecords(payload.watchRecords)
+            }
+            if (payload.comments.isNotEmpty()) {
+                database.commentDao().insertComments(payload.comments)
+            }
+
+            val now = System.currentTimeMillis()
+            prefs.edit().putLong("last_sync_timestamp", now).apply()
+            _lastSyncTime.value = now
+            val msg = "Przywrócono kopię (${payload.mediaItems.size} tytułów, ${payload.watchRecords.size} seansów)."
+            _syncState.value = SyncState.Success(msg, now)
+            Result.success(msg)
+        } catch (e: Exception) {
+            val err = "Błąd przywracania kopii: ${e.localizedMessage ?: "Nieznany błąd"}"
+            _syncState.value = SyncState.Error(err)
+            Result.failure(e)
+        }
+    }
+
+    fun getLastSyncTime(): Long {
+        return prefs.getLong("last_sync_timestamp", 0L)
+    }
+}

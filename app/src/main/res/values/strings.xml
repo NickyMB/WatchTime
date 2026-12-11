@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">WatchTime</string>
+    <string name="dashboard">Dashboard</string>
+    <string name="discover">Odkrywaj</string>
+    <string name="upcoming">Nadchodzące</string>
+    <string name="profile">Profil</string>
+    <string name="mark_season_watched">Zaznacz cały sezon jako obejrzany</string>
+    <string name="season_unmark">Odznacz cały sezon</string>
+    <string name="export_csv">Eksportuj historię do CSV</string>
+    <string name="google_sign_in">Zaloguj przez Google</string>
+    <string name="google_sync">Synchronizuj z chmurą Google</string>
+</resources>

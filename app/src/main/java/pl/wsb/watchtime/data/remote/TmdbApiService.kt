@@ -1,0 +1,89 @@
+package pl.wsb.watchtime.data.remote
+
+import pl.wsb.watchtime.data.remote.model.*
+import retrofit2.http.GET
+import retrofit2.http.Path
+import retrofit2.http.Query
+
+interface TmdbApiService {
+
+    @GET("search/multi")
+    suspend fun searchMulti(
+        @Query("query") query: String,
+        @Query("language") language: String = "pl-PL",
+        @Query("page") page: Int = 1
+    ): TmdbSearchResponse
+
+    @GET("movie/{movie_id}")
+    suspend fun getMovieDetails(
+        @Path("movie_id") movieId: Long,
+        @Query("language") language: String = "pl-PL"
+    ): TmdbMovieDetails
+
+    @GET("tv/{tv_id}")
+    suspend fun getTvDetails(
+        @Path("tv_id") tvId: Long,
+        @Query("language") language: String = "pl-PL"
+    ): TmdbTvDetails
+
+    @GET("tv/{tv_id}/season/{season_number}")
+    suspend fun getTvSeasonDetails(
+        @Path("tv_id") tvId: Long,
+        @Path("season_number") seasonNumber: Int,
+        @Query("language") language: String = "pl-PL"
+    ): TmdbSeasonDetails
+
+    @GET("movie/{movie_id}/recommendations")
+    suspend fun getMovieRecommendations(
+        @Path("movie_id") movieId: Long,
+        @Query("language") language: String = "pl-PL",
+        @Query("page") page: Int = 1
+    ): TmdbSearchResponse
+
+    @GET("tv/{tv_id}/recommendations")
+    suspend fun getTvRecommendations(
+        @Path("tv_id") tvId: Long,
+        @Query("language") language: String = "pl-PL",
+        @Query("page") page: Int = 1
+    ): TmdbSearchResponse
+
+    @GET("trending/all/week")
+    suspend fun getTrendingWeekly(
+        @Query("language") language: String = "pl-PL"
+    ): TmdbSearchResponse
+
+    @GET("movie/{movie_id}/reviews")
+    suspend fun getMovieReviews(
+        @Path("movie_id") movieId: Long,
+        @Query("language") language: String = "en-US", // Większość recenzji na TMDB jest w en-US
+        @Query("page") page: Int = 1
+    ): TmdbReviewsResponse
+
+    @GET("tv/{tv_id}/reviews")
+    suspend fun getTvReviews(
+        @Path("tv_id") tvId: Long,
+        @Query("language") language: String = "en-US",
+        @Query("page") page: Int = 1
+    ): TmdbReviewsResponse
+
+    @GET("tv/on_the_air")
+    suspend fun getTvOnTheAir(
+        @Query("language") language: String = "pl-PL",
+        @Query("page") page: Int = 1
+    ): TmdbTvOnTheAirResponse
+
+    @GET("tv/{tv_id}/season/{season_number}/episode/{episode_number}")
+    suspend fun getEpisodeDetails(
+        @Path("tv_id") tvId: Long,
+        @Path("season_number") seasonNumber: Int,
+        @Path("episode_number") episodeNumber: Int,
+        @Query("language") language: String = "pl-PL",
+        @Query("append_to_response") appendToResponse: String = "credits"
+    ): TmdbEpisodeDetails
+
+    @GET("tv/{tv_id}/credits")
+    suspend fun getTvCredits(
+        @Path("tv_id") tvId: Long,
+        @Query("language") language: String = "pl-PL"
+    ): TmdbTvCreditsResponse
+}

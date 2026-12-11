@@ -1,0 +1,239 @@
+package pl.wsb.watchtime.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import pl.wsb.watchtime.data.remote.TmdbClient
+import pl.wsb.watchtime.data.remote.model.TmdbSearchResult
+import pl.wsb.watchtime.ui.theme.DarkBackground
+import pl.wsb.watchtime.ui.theme.PurpleAccent
+import pl.wsb.watchtime.ui.viewmodel.WatchTimeViewModel
+
+@Composable
+fun SearchScreen(
+    viewModel: WatchTimeViewModel,
+    onNavigateToMedia: (Long, String) -> Unit
+) {
+    val searchQuery by viewModel.searchQuery.collectAsState()
+    val searchResults by viewModel.searchResults.collectAsState()
+    val isSearching by viewModel.isSearching.collectAsState()
+    val trendingItems by viewModel.trendingItems.collectAsState()
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DarkBackground)
+            .padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(top = 18.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // Nagłówek "Szukaj"
+        item {
+            Text(
+                text = "Szukaj",
+                color = PurpleAccent,
+                fontWeight = FontWeight.Bold,
+                fontSize = 30.sp
+            )
+        }
+
+        // Pasek wyszukiwania
+        item {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { viewModel.onSearchQueryChanged(it) },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = {
+                    Text(
+                        "Wpisz tytuł filmu lub serialu...",
+                        color = Color(0xFF888492),
+                        fontSize = 15.sp
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        Icons.Default.Search,
+                        contentDescription = "Szukaj",
+                        tint = Color(0xFFA5A2B0),
+                        modifier = Modifier.size(22.dp)
+                    )
+                },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { viewModel.onSearchQueryChanged("") }) {
+                            Icon(Icons.Default.Close, contentDescription = "Wyczyść", tint = Color.Gray)
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = PurpleAccent,
+                    unfocusedBorderColor = Color(0xFF383446),
+                    focusedContainerColor = Color(0xFF22202B),
+                    unfocusedContainerColor = Color(0xFF22202B),
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White
+                )
+            )
+        }
+
+        if (searchQuery.isBlank()) {
+            if (trendingItems.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "Popularne w tym tygodniu",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+                items(trendingItems, key = { "trend_${it.id}" }) { item ->
+                    SearchResultCard(
+                        item = item,
+                        onClick = { onNavigateToMedia(item.id, item.effectiveMediaType) }
+                    )
+                }
+            } else {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 120.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Wpisz tytuł powyżej, aby wyszukać filmy i seriale.",
+                            color = Color(0xFF8B8796),
+                            fontSize = 15.sp
+                        )
+                    }
+                }
+            }
+        } else {
+            if (isSearching) {
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 24.dp),
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        CircularProgressIndicator(color = PurpleAccent, strokeWidth = 3.dp)
+                    }
+                }
+            } else if (searchResults.isEmpty()) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 40.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Brak wyników dla \"$searchQuery\"", color = Color.Gray, fontSize = 15.sp)
+                    }
+                }
+            } else {
+                items(searchResults, key = { "res_${it.id}_${it.effectiveMediaType}" }) { item ->
+                    SearchResultCard(
+                        item = item,
+                        onClick = { onNavigateToMedia(item.id, item.effectiveMediaType) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchResultCard(
+    item: TmdbSearchResult,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF22202B))
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val posterUrl = TmdbClient.getImageUrl(item.posterPath, "w200")
+            AsyncImage(
+                model = posterUrl,
+                contentDescription = item.displayTitle,
+                modifier = Modifier
+                    .size(width = 62.dp, height = 90.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF2C2938)),
+                contentScale = ContentScale.Crop
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.displayTitle,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = if (item.effectiveMediaType == "tv") "Serial" else "Film",
+                    color = PurpleAccent,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.Star,
+                        contentDescription = null,
+                        tint = Color(0xFFFFB800),
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = String.format(java.util.Locale.US, "%.1f", item.voteAverage ?: 0.0),
+                        color = Color.LightGray,
+                        fontSize = 13.sp
+                    )
+                    if (item.effectiveDate.length >= 4) {
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = item.effectiveDate.take(4),
+                            color = Color.Gray,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
