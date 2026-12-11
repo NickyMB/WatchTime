@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>DOKUMENTACJA.md</title>
+<meta http-equiv="Content-type" content="text/html;charset=UTF-8">
+
+<style>
+/* https://github.com/microsoft/vscode/blob/master/extensions/markdown-language-features/media/markdown.css */
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+body {
+	font-family: var(--vscode-markdown-font-family, -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", "Ubuntu", "Droid Sans", sans-serif);
+	font-size: var(--vscode-markdown-font-size, 14px);
+	padding: 0 26px;
+	line-height: var(--vscode-markdown-line-height, 22px);
+	word-wrap: break-word;
+}
+
+#code-csp-warning {
+	position: fixed;
+	top: 0;
+	right: 0;
+	color: white;
+	margin: 16px;
+	text-align: center;
+	font-size: 12px;
+	font-family: sans-serif;
+	background-color:#444444;
+	cursor: pointer;
+	padding: 6px;
+	box-shadow: 1px 1px 1px rgba(0,0,0,.25);
+}
+
+#code-csp-warning:hover {
+	text-decoration: none;
+	background-color:#007acc;
+	box-shadow: 2px 2px 2px rgba(0,0,0,.25);
+}
+
+body.scrollBeyondLastLine {
+	margin-bottom: calc(100vh - 22px);
+}
+
+body.showEditorSelection .code-line {
+	position: relative;
+}
+
+body.showEditorSelection .code-active-line:before,
+body.showEditorSelection .code-line:hover:before {
+	content: "";
+	display: block;
+	position: absolute;
+	top: 0;
+	left: -12px;
+	height: 100%;
+}
+
+body.showEditorSelection li.code-active-line:before,
+body.showEditorSelection li.code-line:hover:before {
+	left: -30px;
+}
+
+.vscode-light.showEditorSelection .code-active-line:before {
+	border-left: 3px solid rgba(0, 0, 0, 0.15);
+}
+
+.vscode-light.showEditorSelection .code-line:hover:before {
+	border-left: 3px solid rgba(0, 0, 0, 0.40);
+}
+
+.vscode-light.showEditorSelection .code-line .code-line:hover:before {
+	border-left: none;
+}
+
+.vscode-dark.showEditorSelection .code-active-line:before {
+	border-left: 3px solid rgba(255, 255, 255, 0.4);
+}
+
+.vscode-dark.showEditorSelection .code-line:hover:before {
+	border-left: 3px solid rgba(255, 255, 255, 0.60);
+}
+
+.vscode-dark.showEditorSelection .code-line .code-line:hover:before {
+	border-left: none;
+}
+
+.vscode-high-contrast.showEditorSelection .code-active-line:before {
+	border-left: 3px solid rgba(255, 160, 0, 0.7);
+}
+
+.vscode-high-contrast.showEditorSelection .code-line:hover:before {
+	border-left: 3px solid rgba(255, 160, 0, 1);
+}
+
+.vscode-high-contrast.showEditorSelection .code-line .code-line:hover:before {
+	border-left: none;
+}
+
+img {
+	max-width: 100%;
+	max-height: 100%;
+}
+
+a {
+	text-decoration: none;
+}
+
+a:hover {
+	text-decoration: underline;
+}
+
+a:focus,
+input:focus,
+select:focus,
+textarea:focus {
+	outline: 1px solid -webkit-focus-ring-color;
+	outline-offset: -1px;
+}
+
+hr {
+	border: 0;
+	height: 2px;
+	border-bottom: 2px solid;
+}
+
+h1 {
+	padding-bottom: 0.3em;
+	line-height: 1.2;
+	border-bottom-width: 1px;
+	border-bottom-style: solid;
+}
+
+h1, h2, h3 {
+	font-weight: normal;
+}
+
+table {
+	border-collapse: collapse;
+}
+
+table > thead > tr > th {
+	text-align: left;
+	border-bottom: 1px solid;
+}
+
+table > thead > tr > th,
+table > thead > tr > td,
+table > tbody > tr > th,
+table > tbody > tr > td {
+	padding: 5px 10px;
+}
+
+table > tbody > tr + tr > td {
+	border-top: 1px solid;
+}
+
+blockquote {
+	margin: 0 7px 0 5px;
+	padding: 0 16px 0 10px;
+	border-left-width: 5px;
+	border-left-style: solid;
+}
+
+code {
+	font-family: Menlo, Monaco, Consolas, "Droid Sans Mono", "Courier New", monospace, "Droid Sans Fallback";
+	font-size: 1em;
+	line-height: 1.357em;
+}
+
+body.wordWrap pre {
+	white-space: pre-wrap;
+}
+
+pre:not(.hljs),
+pre.hljs code > div {
+	padding: 16px;
+	border-radius: 3px;
+	overflow: auto;
+}
+
+pre code {
+	color: var(--vscode-editor-foreground);
+	tab-size: 4;
+}
+
+/** Theming */
+
+.vscode-light pre {
+	background-color: rgba(220, 220, 220, 0.4);
+}
+
+.vscode-dark pre {
+	background-color: rgba(10, 10, 10, 0.4);
+}
+
+.vscode-high-contrast pre {
+	background-color: rgb(0, 0, 0);
+}
+
+.vscode-high-contrast h1 {
+	border-color: rgb(0, 0, 0);
+}
+
+.vscode-light table > thead > tr > th {
+	border-color: rgba(0, 0, 0, 0.69);
+}
+
+.vscode-dark table > thead > tr > th {
+	border-color: rgba(255, 255, 255, 0.69);
+}
+
+.vscode-light h1,
+.vscode-light hr,
+.vscode-light table > tbody > tr + tr > td {
+	border-color: rgba(0, 0, 0, 0.18);
+}
+
+.vscode-dark h1,
+.vscode-dark hr,
+.vscode-dark table > tbody > tr + tr > td {
+	border-color: rgba(255, 255, 255, 0.18);
+}
+
+</style>
+
+<style>
+/* Tomorrow Theme */
+/* http://jmblog.github.com/color-themes-for-google-code-highlightjs */
+/* Original theme - https://github.com/chriskempson/tomorrow-theme */
+
+/* Tomorrow Comment */
+.hljs-comment,
+.hljs-quote {
+	color: #8e908c;
+}
+
+/* Tomorrow Red */
+.hljs-variable,
+.hljs-template-variable,
+.hljs-tag,
+.hljs-name,
+.hljs-selector-id,
+.hljs-selector-class,
+.hljs-regexp,
+.hljs-deletion {
+	color: #c82829;
+}
+
+/* Tomorrow Orange */
+.hljs-number,
+.hljs-built_in,
+.hljs-builtin-name,
+.hljs-literal,
+.hljs-type,
+.hljs-params,
+.hljs-meta,
+.hljs-link {
+	color: #f5871f;
+}
+
+/* Tomorrow Yellow */
+.hljs-attribute {
+	color: #eab700;
+}
+
+/* Tomorrow Green */
+.hljs-string,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-addition {
+	color: #718c00;
+}
+
+/* Tomorrow Blue */
+.hljs-title,
+.hljs-section {
+	color: #4271ae;
+}
+
+/* Tomorrow Purple */
+.hljs-keyword,
+.hljs-selector-tag {
+	color: #8959a8;
+}
+
+.hljs {
+	display: block;
+	overflow-x: auto;
+	color: #4d4d4c;
+	padding: 0.5em;
+}
+
+.hljs-emphasis {
+	font-style: italic;
+}
+
+.hljs-strong {
+	font-weight: bold;
+}
+</style>
+
+<style>
+/*
+ * Markdown PDF CSS
+ */
+
+ body {
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", "Ubuntu", "Droid Sans", sans-serif, "Meiryo";
+	padding: 0 12px;
+}
+
+pre {
+	background-color: #f8f8f8;
+	border: 1px solid #cccccc;
+	border-radius: 3px;
+	overflow-x: auto;
+	white-space: pre-wrap;
+	overflow-wrap: break-word;
+}
+
+pre:not(.hljs) {
+	padding: 23px;
+	line-height: 19px;
+}
+
+blockquote {
+	background: rgba(127, 127, 127, 0.1);
+	border-color: rgba(0, 122, 204, 0.5);
+}
+
+.emoji {
+	height: 1.4em;
+}
+
+code {
+	font-size: 14px;
+	line-height: 19px;
+}
+
+/* for inline code */
+:not(pre):not(.hljs) > code {
+	color: #C9AE75; /* Change the old color so it seems less like an error */
+	font-size: inherit;
+}
+
+/* Page Break : use <div class="page"/> to insert page break
+-------------------------------------------------------- */
+.page {
+	page-break-after: always;
+}
+
+</style>
+
+<script src="https://unpkg.com/mermaid/dist/mermaid.min.js"></script>
+</head>
+<body>
+  <script>
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: document.body.classList.contains('vscode-dark') || document.body.classList.contains('vscode-high-contrast')
+          ? 'dark'
+          : 'default'
+    });
+  </script>
+<h1 id="dokumentacja-projektu-watchtime">Dokumentacja projektu WatchTime</h1>
+<p><strong>Przedmiot:</strong> Systemy urządzeń mobilnych (SUM), Informatyka II stopnia, 2026/2027<br>
+<strong>Uczelnia:</strong> WSB Merito – Chorzów<br>
+<strong>Prowadzący:</strong> mgr inż. Arkadiusz Banasik</p>
+<hr>
+<h2 id="1-opis-i-zakres-projektu">1. Opis i zakres projektu</h2>
+<p>WatchTime to natywna aplikacja na system Android (Kotlin + Jetpack Compose) służąca do rejestrowania obejrzanych filmów i seriali, obliczania sumarycznego czasu oglądania, przeglądania kalendarza premier oraz dodawania ocen i komentarzy do tytułów i konkretnych odcinków.</p>
+<p>Projekt powstał w oparciu o założenia z instrukcji laboratoryjnej (<em>Wprowadzenie do projektu aplikacji WatchTime</em>). Rdzeń aplikacji opiera się na lokalnej bazie danych Room i własnym modelu domenowym, a jako rozszerzenie zintegrowano API The Movie Database (TMDB), eksport CSV, kopię zapasową JSON (SAF) oraz zapis premier w kalendarzu systemowym Androida.</p>
+<hr>
+<h2 id="2-architektura-aplikacji">2. Architektura aplikacji</h2>
+<p>Projekt podzielono na trzy główne warstwy w pakiecie <code>pl.wsb.watchtime</code>:</p>
+<ul>
+<li><strong><code>data</code></strong> – źródła danych:
+<ul>
+<li><code>data/local</code> – baza Room (<code>AppDatabase</code>), encje (<code>MediaEntity</code>, <code>WatchRecordEntity</code>, <code>CommentEntity</code>) oraz interfejsy DAO (<code>MediaDao</code>, <code>WatchRecordDao</code>, <code>CommentDao</code>).</li>
+<li><code>data/remote</code> – komunikacja z TMDB API (<code>TmdbApiService</code>, <code>TmdbClient</code>, <code>TmdbModels</code>).</li>
+<li><code>data/sync</code> – automatyczna synchronizacja i kopia JSON (<code>GoogleSyncManager</code>) oraz integracja z kalendarzem Androida (<code>SystemCalendarHelper</code>).</li>
+<li><code>data/export</code> – generator plików CSV zgodny z RFC 4180 z UTF-8 BOM (<code>CsvExporter</code>).</li>
+</ul>
+</li>
+<li><strong><code>domain</code></strong> – logika biznesowa niezależna od widoków:
+<ul>
+<li><code>domain/model</code> – modele prezentacyjne i domenowe (<code>WatchStats</code>, <code>MediaProgressItem</code>, <code>UpcomingGroup</code>, <code>EpisodeDetailsUiState</code>, <code>CombinedComment</code>).</li>
+<li><code>domain/usecase</code> – przypadki użycia (<code>CalculateWatchTimeUseCase</code>, <code>MarkSeasonWatchedUseCase</code>, <code>RecommendationEngineUseCase</code>, <code>ExportCsvUseCase</code>).</li>
+</ul>
+</li>
+<li><strong><code>ui</code></strong> – warstwa prezentacji w Jetpack Compose:
+<ul>
+<li><code>ui/viewmodel/WatchTimeViewModel.kt</code> – zarządzanie stanem przez <code>StateFlow</code>, obsługa zdarzeń i automatyczna synchronizacja w tle.</li>
+<li><code>ui/navigation</code> – graf nawigacji (<code>WatchTimeNavGraph</code>, <code>Screen</code>) z przekazywaniem argumentów <code>mediaId</code> i <code>mediaType</code>.</li>
+<li><code>ui/screens</code> – ekrany: <code>HomeScreen</code>, <code>SearchScreen</code>, <code>UpcomingScreen</code>, <code>StatsScreen</code>, <code>SettingsScreen</code>, <code>MediaDetailsScreen</code> (wraz z <code>EpisodeDetailsBottomSheet</code>).</li>
+</ul>
+</li>
+</ul>
+<h3 id="cykl-%C5%BCycia-i-zachowanie-stanu">Cykl życia i zachowanie stanu</h3>
+<ul>
+<li>Dane aplikacji przechowywane są w <code>WatchTimeViewModel</code> oraz w bazie Room, dzięki czemu przetrwają obrót ekranu oraz ponowne uruchomienie aplikacji.</li>
+<li>Identyfikator otwartej pozycji (<code>mediaId</code> oraz <code>mediaType</code>) przekazywany jest w trasie nawigacji <code>media_details/{mediaId}/{mediaType}</code>.</li>
+<li>Pola formularza dodawania komentarza (treść opinii, wybrana ocena na suwaku, publiczny nick) korzystają z <code>rememberSaveable</code>, więc obrót urządzenia nie powoduje utraty wpisywanych danych.</li>
+</ul>
+<hr>
+<h2 id="3-model-danych-room">3. Model danych (Room)</h2>
+<p>Baza <code>watchtime_database</code> (wersja 5) zawiera trzy tabele:</p>
+<ol>
+<li><strong><code>media_items</code> (<code>MediaEntity</code>)</strong>
+<ul>
+<li><code>id</code> (PK, ID z TMDB), <code>title</code>, <code>mediaType</code> (<code>&quot;movie&quot;</code> lub <code>&quot;tv&quot;</code>), <code>posterPath</code>, <code>backdropPath</code>, <code>overview</code>, <code>releaseDate</code>, <code>runtimeMinutes</code>, <code>numberOfSeasons</code>, <code>numberOfEpisodes</code>, <code>genres</code>, <code>voteAverage</code>, <code>inLibrary</code>.</li>
+</ul>
+</li>
+<li><strong><code>watch_records</code> (<code>WatchRecordEntity</code>)</strong>
+<ul>
+<li><code>id</code> (PK, autoincrement), <code>mediaId</code> (FK -&gt; <code>media_items.id</code>, <code>CASCADE</code>), <code>seasonNumber</code> (<code>0</code> dla filmu), <code>episodeNumber</code> (<code>0</code> dla filmu), <code>episodeTitle</code>, <code>watchedAt</code> (timestamp), <code>durationMinutes</code>.</li>
+</ul>
+</li>
+<li><strong><code>comments</code> (<code>CommentEntity</code>)</strong>
+<ul>
+<li><code>id</code> (PK, autoincrement), <code>mediaId</code> (FK -&gt; <code>media_items.id</code>, <code>CASCADE</code>), <code>seasonNumber</code>, <code>episodeNumber</code> (<code>0/0</code> dla opinii o całym tytule), <code>author</code>, <code>content</code>, <code>rating</code> (<code>1..10</code>), <code>createdAt</code>, <code>isPublic</code>, <code>likesCount</code>, <code>isSyncedToGoogle</code>.</li>
+<li>Konstruktor wymusza walidację: <code>content.isNotBlank()</code> oraz <code>rating in 1..10</code>.</li>
+</ul>
+</li>
+</ol>
+<hr>
+<h2 id="4-przypadki-u%C5%BCycia">4. Przypadki użycia</h2>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Przypadek użycia</th>
+<th>Aktor</th>
+<th>Przebieg główny</th>
+<th>Rezultat</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>UC-1</td>
+<td>Rejestracja seansu (odcinek / cały sezon / film)</td>
+<td>Użytkownik</td>
+<td>Otwiera kartę tytułu, zaznacza checkbox odcinka, przycisk całego sezonu albo przycisk filmu.</td>
+<td>Zapis rekordów w <code>watch_records</code>, aktualizacja paska postępu, statystyk i automatyczna synchronizacja.</td>
+</tr>
+<tr>
+<td>UC-2</td>
+<td>Wyświetlenie i udostępnienie statystyk</td>
+<td>Użytkownik</td>
+<td>Przechodzi do zakładki <code>Statystyki</code>, przegląda licznik czasu, wykres miesięczny i klika ikonę udostępniania.</td>
+<td>Dynamiczne obliczenie sumy z bazy Room oraz otwarcie systemowego <code>Share Intent</code> z podsumowaniem.</td>
+</tr>
+<tr>
+<td>UC-3</td>
+<td>Dodanie publicznej recenzji i oceny</td>
+<td>Użytkownik</td>
+<td>Na karcie tytułu lub w szczegółach odcinka podaje nick, wybiera ocenę <code>1–10</code>, wpisuje treść i klika publikację.</td>
+<td>Walidacja danych, zapis w <code>comments</code>, przeliczenie średniej ocen użytkowników i wyświetlenie wpisu z możliwością polubienia.</td>
+</tr>
+<tr>
+<td>UC-4</td>
+<td>Filtrowanie biblioteki i wyszukiwanie</td>
+<td>Użytkownik</td>
+<td>Przełącza zakładkę <code>Moje Seriale</code> / <code>Moje Filmy</code>, wybiera filtr (<code>Wszystkie</code>, <code>Zakończone</code>, <code>W trakcie</code>) lub wpisuje frazę w <code>Szukaj</code>.</td>
+<td>Filtrowanie lokalnej listy lub pobranie wyników z TMDB <code>search/multi</code> i przejście do <code>media_details/{mediaId}/{mediaType}</code>.</td>
+</tr>
+<tr>
+<td>UC-5</td>
+<td>Usunięcie / odznaczenie obejrzanego wpisu</td>
+<td>Użytkownik</td>
+<td>Odznacza wcześniej zaznaczony odcinek, cały sezon albo film.</td>
+<td>Usunięcie wpisów z <code>watch_records</code>, natychmiastowe zmniejszenie licznika czasu oglądania i aktualizacja postępu.</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2 id="5-schemat-przej%C5%9B%C4%87-mi%C4%99dzy-ekranami">5. Schemat przejść między ekranami</h2>
+<pre class="hljs"><code><div>                       ┌─────────────────────────────┐
+                       │         MainActivity        │
+                       │    (WatchTimeNavGraph)      │
+                       └──────────────┬──────────────┘
+                                      │
+       ┌──────────────┬───────────────┼───────────────┬──────────────┐
+       ▼              ▼               ▼               ▼              ▼
+  [Główna]        [Szukaj]      [Nadchodzące]   [Statystyki]   [Ustawienia]
+  HomeScreen     SearchScreen   UpcomingScreen   StatsScreen   SettingsScreen
+       │              │               │               │              │
+       └──────────────┴───────────────┘               │              ├──&gt; SAF Zapisz/Przywróć JSON
+                      │                               │              ├──&gt; Eksport CSV (Share Intent)
+                      ▼                               ▼              └──&gt; Kalendarz systemowy
+      [media_details/{mediaId}/{mediaType}]      Share Intent
+              MediaDetailsScreen              (wynik czasowy)
+                      │
+                      ▼ (kliknięcie odcinka)
+          EpisodeDetailsBottomSheet
+     (obsada, muzyka, twórcy, komentarze)
+</div></code></pre>
+<hr>
+<h2 id="6-zasady-oblicze%C5%84-i-zachowanie-w-przypadkach-brzegowych">6. Zasady obliczeń i zachowanie w przypadkach brzegowych</h2>
+<h3 id="konwersja-i-formatowanie-czasu">Konwersja i formatowanie czasu</h3>
+<p>Funkcja <code>WatchStats.formatMinutes(totalMin: Int)</code> przelicza sumę minut w następujący sposób:</p>
+<ul>
+<li><code>totalMin &lt;= 0</code> -&gt; zwraca <code>&quot;0 min&quot;</code>.</li>
+<li><code>days = totalMin / (24 * 60)</code> -&gt; jeśli <code>&gt; 0</code>, dodaje <code>&quot;$days dni&quot;</code>.</li>
+<li><code>hours = (totalMin % (24 * 60)) / 60</code> -&gt; jeśli <code>&gt; 0</code>, dodaje <code>&quot;$hours godz.&quot;</code>.</li>
+<li><code>minutes = totalMin % 60</code> -&gt; jeśli <code>&gt; 0</code> lub wynik jest pusty, dodaje <code>&quot;$minutes min&quot;</code>.</li>
+<li>Przykład: <code>5180 min</code> -&gt; <code>&quot;3 dni 14 godz. 20 min&quot;</code>.</li>
+<li>Próba przekazania ujemnej długości seansu do <code>CalculateWatchTimeUseCase.calculateFromRecords</code> kończy się wyjątkiem <code>IllegalArgumentException</code>.</li>
+</ul>
+<h3 id="zachowanie-przy-braku-ocen">Zachowanie przy braku ocen</h3>
+<ul>
+<li>Średnia ocen użytkowników obliczana jest wyłącznie z zarejestrowanych komentarzy użytkowników dla danego <code>mediaId</code>.</li>
+<li>Jeśli lista ocen jest pusta, <code>userAverageRating</code> ma wartość <code>null</code>, a ekran szczegółów wyświetla tekst <code>Ocena użytkowników: brak ocen</code> zamiast wartości liczbowej.</li>
+</ul>
+<h3 id="uzasadnienie-wyboru-room-i-tryb-offline">Uzasadnienie wyboru Room i tryb offline</h3>
+<ul>
+<li><strong>Dlaczego Room:</strong> aplikacja ma działać szybko i bez konieczności stałego połączenia z internetem. Room zapewnia typowane zapytania SQL weryfikowane w czasie kompilacji oraz reaktywne aktualizacje UI przez <code>Flow</code>.</li>
+<li><strong>Zachowanie offline:</strong>
+<ul>
+<li>przeglądanie biblioteki, oznaczanie obejrzanych odcinków/filmów, przeliczanie statystyk, dodawanie komentarzy oraz zapis/odczyt kopii lokalnej działają w pełni bez sieci,</li>
+<li>przy braku internetu zapytania do TMDB są bezpiecznie przechwytywane, a aplikacja korzysta z danych zapisanych lokalnie lub list zapasowych (fallback).</li>
+</ul>
+</li>
+</ul>
+<hr>
+<h2 id="7-dane-testowe-i-weryfikacja">7. Dane testowe i weryfikacja</h2>
+<h3 id="dane-startowe-appdatabase">Dane startowe (<code>AppDatabase</code>)</h3>
+<ul>
+<li><strong>4 seriale</strong> o różnej liczbie i długości odcinków:
+<ol>
+<li><em>The Simpsons</em> – 38 sezonów, 801 odcinków, 23 min/odc.</li>
+<li><em>Solar Opposites</em> – 5 sezonów, 59 odcinków, 22 min/odc.</li>
+<li><em>Rick and Morty</em> – 7 sezonów, 91 odcinków, 22 min/odc.</li>
+<li><em>Breaking Bad</em> – 5 sezonów, 62 odcinki, 47 min/odc.</li>
+</ol>
+</li>
+<li><strong>2 filmy bez recenzji</strong>:
+<ol>
+<li><em>Incepcja</em> – 148 min.</li>
+<li><em>Interstellar</em> – 169 min.</li>
+</ol>
+</li>
+</ul>
+<h3 id="testy-jednostkowe-appsrctestjavaplwsbwatchtime">Testy jednostkowe (<code>app/src/test/java/pl/wsb/watchtime/</code>)</h3>
+<ul>
+<li><code>WatchTimeCalculationTest</code>:
+<ul>
+<li>dokładność formatowania <code>5180 min</code> -&gt; <code>&quot;3 dni 14 godz. 20 min&quot;</code>,</li>
+<li>obsługa pustej listy (<code>0 min</code>),</li>
+<li>formatowanie godzin i minut bez dni (<code>145 min</code> -&gt; <code>&quot;2 godz. 25 min&quot;</code>),</li>
+<li>rozdział minut i liczby pozycji na filmy oraz seriale,</li>
+<li>odrzucenie ujemnego czasu trwania (<code>IllegalArgumentException</code>),</li>
+<li>odrzucenie pustego komentarza oraz oceny spoza zakresu <code>1–10</code> w <code>CommentEntity</code>.</li>
+</ul>
+</li>
+<li><code>CsvExportTest</code>:
+<ul>
+<li>poprawność nagłówków, UTF-8 BOM oraz escapowania cudzysłowów zgodnie z RFC 4180.</li>
+</ul>
+</li>
+</ul>
+<hr>
+<h2 id="8-znane-ograniczenia-i-%C5%BAr%C3%B3d%C5%82a">8. Znane ograniczenia i źródła</h2>
+<h3 id="ograniczenia">Ograniczenia</h3>
+<ul>
+<li>Komentarze użytkowników zapisywane są lokalnie w Room i w pliku kopii zapasowej JSON; synchronizacja komentarzy między różnymi użytkownikami w czasie rzeczywistym wymagałaby zewnętrznego serwera bazodanowego.</li>
+<li>W trybie offline wyszukiwarka TMDB nie zwróci nowych tytułów spoza lokalnej bazy.</li>
+<li>Integracja z kalendarzem systemowym wymaga przyznania przez użytkownika uprawnień <code>READ_CALENDAR</code> i <code>WRITE_CALENDAR</code>.</li>
+</ul>
+<h3 id="%C5%BAr%C3%B3d%C5%82a">Źródła</h3>
+<ul>
+<li>Android Developers Documentation: https://developer.android.com/docs</li>
+<li>Jetpack Compose &amp; Navigation: https://developer.android.com/jetpack/compose</li>
+<li>Room Persistence Library: https://developer.android.com/training/data-storage/room</li>
+<li>TMDB API v3 Documentation: https://developer.themoviedb.org/reference/intro/getting-started</li>
+<li>Retrofit 2: https://square.github.io/retrofit/</li>
+<li>Coil Image Loading: https://coil-kt.github.io/coil/</li>
+</ul>
+
+</body>
+</html>

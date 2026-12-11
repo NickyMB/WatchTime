@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistAddCheck
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,9 +50,9 @@ fun MediaDetailsScreen(
     val savedNickname by viewModel.userNickname.collectAsState()
     val media = state.mediaEntity
 
-    var newCommentText by remember { mutableStateOf("") }
-    var userRating by remember { mutableFloatStateOf(8f) }
-    var nicknameInput by remember(savedNickname) { mutableStateOf(savedNickname) }
+    var newCommentText by rememberSaveable(media?.id) { mutableStateOf("") }
+    var userRating by rememberSaveable(media?.id) { mutableFloatStateOf(8f) }
+    var nicknameInput by rememberSaveable(savedNickname) { mutableStateOf(savedNickname) }
 
     if (state.isLoading) {
         Box(
@@ -152,10 +153,22 @@ fun MediaDetailsScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "${if (state.isMovie) "Film" else "Serial"} • ${media.genres} • ★ ${String.format(java.util.Locale.US, "%.1f", media.voteAverage)}",
+                        text = "${if (state.isMovie) "Film" else "Serial"} • ${media.genres} • TMDB ★ ${String.format(java.util.Locale.US, "%.1f", media.voteAverage)}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = PurpleAccent,
                         fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    val avgText = if (state.userAverageRating != null && state.userRatingsCount > 0) {
+                        "Ocena użytkowników: ★ ${String.format(java.util.Locale.US, "%.1f", state.userAverageRating)}/10 (${state.userRatingsCount})"
+                    } else {
+                        "Ocena użytkowników: brak ocen"
+                    }
+                    Text(
+                        text = avgText,
+                        color = Color(0xFFD5D2DF),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }

@@ -40,6 +40,8 @@ data class SelectedMediaUiState(
     val isSeasonFullyWatched: Boolean = false,
     val isMovieWatched: Boolean = false,
     val comments: List<CombinedComment> = emptyList(),
+    val userAverageRating: Double? = null,
+    val userRatingsCount: Int = 0,
     val isLoading: Boolean = false,
     val isSeasonLoading: Boolean = false,
     val error: String? = null
@@ -568,6 +570,8 @@ class WatchTimeViewModel(
                 }
 
                 val comments = fetchCombinedComments(mediaId, isMovie)
+                val localRatings = comments.filter { it.isLocalUser && it.rating != null }.mapNotNull { it.rating }
+                val avgRating = if (localRatings.isNotEmpty()) localRatings.average() else null
                 val isMovieWatched = records.any { it.seasonNumber == 0 && it.episodeNumber == 0 }
 
                 _selectedMediaState.value = SelectedMediaUiState(
@@ -579,6 +583,8 @@ class WatchTimeViewModel(
                     isSeasonFullyWatched = isSeasonFullyWatched,
                     isMovieWatched = isMovieWatched,
                     comments = comments,
+                    userAverageRating = avgRating,
+                    userRatingsCount = localRatings.size,
                     isLoading = false,
                     isSeasonLoading = false
                 )
@@ -1039,7 +1045,14 @@ class WatchTimeViewModel(
             commentDao.insertComment(newComment)
 
             val updatedComments = fetchCombinedComments(media.id, current.isMovie)
-            _selectedMediaState.update { it.copy(comments = updatedComments) }
+            val localRatings = updatedComments.filter { it.isLocalUser && it.rating != null }.mapNotNull { it.rating }
+            _selectedMediaState.update {
+                it.copy(
+                    comments = updatedComments,
+                    userAverageRating = if (localRatings.isNotEmpty()) localRatings.average() else null,
+                    userRatingsCount = localRatings.size
+                )
+            }
             _statusMessage.value = "Opinia została opublikowana publicznie dla innych widzów!"
             scheduleAutoSync()
         }

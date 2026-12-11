@@ -1,57 +1,95 @@
 # WatchTime
 
-Aplikacja na Androida do śledzenia obejrzanych filmów i seriali, napisana w ramach przedmiotu **Systemy urządzeń mobilnych (SUM)** (Informatyka II stopnia, WSB Merito – Chorzów, prowadzący: mgr inż. Arkadiusz Banasik).
+Aplikacja na Androida do śledzenia obejrzanych filmów i seriali, wykonana na przedmiot **Systemy urządzeń mobilnych (SUM)** (Informatyka II stopnia, WSB Merito – Chorzów, prowadzący: mgr inż. Arkadiusz Banasik).
 
-## O aplikacji
+Pełny opis architektury, modelu danych, przypadków użycia i testów znajduje się również w pliku [DOKUMENTACJA.md](DOKUMENTACJA.md).
 
-WatchTime pozwala zapisywać postęp oglądania seriali i filmów oraz sprawdzać, ile łącznie czasu spędziło się przed ekranem. Dane o tytułach, odcinkach, obsadzie i premierach pobierane są automatycznie z bazy TMDB – po instalacji aplikacja działa od razu, bez konieczności zakładania konta czy wpisywania własnych kluczy API.
+## Cel projektu
 
-Inspiracją były aplikacje takie jak TV Time, Letterboxd i Trakt.tv.
+WatchTime służy do rejestrowania obejrzanych seansów, automatycznego sumowania czasu spędzonego przed ekranem oraz dodawania ocen i komentarzy do filmów, seriali i konkretnych odcinków. Dane o tytułach, odcinkach, obsadzie i premierach pobierane są automatycznie z API TMDB – aplikacja działa zaraz po instalacji, bez ręcznego podawania kluczy API.
 
-## Co potrafi aplikacja
+Inspiracją funkcjonalną były serwisy TV Time, Letterboxd i Trakt.tv.
 
-- **Biblioteka i postęp oglądania** – podział na seriale i filmy, filtrowanie (wszystkie, zakończone, w trakcie) oraz przełączanie widoku między listą a siatką plakatów. Karta serialu otwiera się automatycznie na sezonie, który aktualnie oglądasz.
-- **Oznaczanie odcinków i całych sezonów** – pojedyncze odhaczanie odcinków albo zaznaczenie całego sezonu jednym kliknięciem (z uwzględnieniem czasu trwania każdego odcinka).
-- **Szczegóły odcinka** – po kliknięciu odcinka można sprawdzić jego opis, datę emisji, ocenę, obsadę (w tym występy gościnne), reżyserię, scenariusz oraz kompozytorów muzyki.
-- **Kalendarz nadchodzących premier** – podgląd przyszłych odcinków obserwowanych seriali z tygodniowym paskiem dat oraz opcjonalnym zapisywaniem premier w kalendarzu systemowym telefonu.
-- **Statystyki** – przeliczanie łącznego czasu oglądania na dni, godziny i minuty, liczba obejrzanych filmów i odcinków, wykres miesięczny oraz historia ostatnich seansów.
-- **Wyszukiwarka i rekomendacje** – wyszukiwanie filmów i seriali z TMDB, lista popularnych tytułów w danym tygodniu oraz propozycje dopasowane do historii oglądania.
-- **Publiczne komentarze i oceny** – dodawanie ocen (1–10) i publicznych komentarzy widocznych dla innych widzów, zarówno do całego tytułu, jak i do konkretnego odcinka, z możliwością ustawienia własnego nicku i polubienia wpisów.
-- **Automatyczna synchronizacja i kopia zapasowa** – postęp synchronizuje się w tle automatycznie. Dodatkowo w ustawieniach można zapisać lub przywrócić pełną kopię zapasową (JSON) z Google Drive, OneDrive lub pamięci telefonu, a także wyeksportować historię oglądania do pliku CSV.
+## Środowisko i technologie
 
-## Technologie
-
-- **Język:** Kotlin
-- **Interfejs:** Jetpack Compose, Material 3 (ciemny motyw)
-- **Architektura:** MVVM + warstwa Use Cases
-- **Baza lokalna:** Room (SQLite) + `Flow` / `StateFlow`
+- **Język:** Kotlin 2.0.20 (JVM 17)
+- **Android SDK:** `compileSdk = 35`, `targetSdk = 35`, `minSdk = 26` (Android 8.0+)
+- **Interfejs:** Jetpack Compose + Material 3 (ciemny motyw), Navigation Compose
+- **Architektura:** MVVM + warstwa Use Cases (`domain/usecase`)
+- **Baza danych:** Room 2.6.1 (SQLite) + `Flow` / `StateFlow`
 - **Sieć i obrazy:** Retrofit 2, OkHttp, Gson, Coil
-- **Asynchroniczność:** Kotlin Coroutines
-- **Integracje systemowe:** Storage Access Framework (kopia w chmurze), CalendarContract (kalendarz systemowy), FileProvider (eksport CSV)
+- **Integracje systemowe:** Share Intent (`ACTION_SEND`), Storage Access Framework (kopia JSON), `CalendarContract` (kalendarz systemowy), `FileProvider` (eksport CSV)
 
-### Encje w bazie Room
+## Główne funkcje
 
-- `MediaEntity` – zapisane filmy i seriale (ID z TMDB, tytuł, typ, plakat, czas trwania, liczba sezonów i odcinków, ocena).
-- `WatchRecordEntity` – pojedyncze obejrzane seanse (powiązanie z tytułem, numer sezonu i odcinka, data obejrzenia, czas trwania w minutach).
-- `CommentEntity` – publiczne komentarze i oceny (zarówno do całego filmu/serialu, jak i przypisane do konkretnego sezonu i odcinka).
+- **Biblioteka (Moje Seriale / Moje Filmy)** – filtrowanie (wszystkie, zakończone, w trakcie), przełączanie lista/siatka, paski postępu, karuzela rekomendacji.
+- **Karta tytułu i odcinków** – automatyczne otwieranie na aktualnie oglądanym sezonie, oznaczanie pojedynczych odcinków lub całego sezonu jednym przyciskiem, dynamiczna średnia ocen użytkowników.
+- **Szczegóły odcinka** – opis, data emisji, ocena, obsada i występy gościnne, reżyseria, scenariusz, kompozytorzy muzyki oraz publiczne komentarze do odcinka.
+- **Kalendarz premier** – tygodniowy pasek dat, grupowanie nadchodzących emisji i opcjonalny zapis w kalendarzu systemowym telefonu.
+- **Statystyki** – łączny czas oglądania, podział na filmy i odcinki, wykres miesięczny, ostatnia aktywność oraz przycisk udostępniania wyniku (`Share Intent`).
+- **Automatyczna synchronizacja i kopia zapasowa** – zapis kopii w tle, ręczny zapis/odczyt pliku JSON (Google Drive / OneDrive / telefon) oraz eksport do CSV.
 
-## Uruchomienie projektu
+## Przypadki użycia (skrót)
 
-1. Otwórz folder `WatchTime` w Android Studio (wymagane JDK 17 i Android SDK 35).
-2. Podłącz telefon z włączonym debugowaniem USB albo uruchom emulator (min. Android 8.0 / API 26).
-3. Uruchom konfigurację `app` (`Shift + F10`) lub zbuduj projekt z terminala:
+1. **Rejestracja seansu** – użytkownik otwiera serial lub film, zaznacza odcinek (albo cały sezon / film), a baza Room zapisuje `WatchRecordEntity` i automatycznie przelicza statystyki.
+2. **Wyświetlenie i udostępnienie sumarycznego czasu** – ekran Statystyki pobiera strumień `Flow` z bazy, przelicza minuty na dni, godziny i minuty oraz pozwala wysłać wynik przez systemowy `Share Intent`.
+3. **Dodanie publicznej recenzji i oceny** – użytkownik wpisuje nick, ustawia ocenę `1–10` i publikuje komentarz pod tytułem lub odcinkiem; średnia ocen przelicza się automatycznie.
+4. **Filtrowanie biblioteki i podgląd szczegółów** – przełączanie między serialami i filmami, filtrowanie statusu (`Wszystkie`, `Zakończone`, `W trakcie`) oraz przejście do ekranu szczegółów z przekazaniem `mediaId`.
+5. **Usunięcie / odznaczenie wpisu** – ponowne kliknięcie obejrzanego odcinka, sezonu lub filmu usuwa odpowiadający rekord `WatchRecordEntity` i natychmiast zmniejsza licznik czasu.
+
+## Przejścia między ekranami
+
+```text
+[Dolny pasek nawigacji w MainActivity]
+ ├── Główna (HomeScreen) ──────────────┐
+ ├── Szukaj (SearchScreen) ────────────┼──> Szczegóły (media_details/{mediaId}/{mediaType})
+ ├── Nadchodzące (UpcomingScreen) ─────┘        └──> Arkusz odcinka (EpisodeDetailsBottomSheet)
+ ├── Statystyki (StatsScreen) ──> Share Intent (udostępnienie wyniku)
+ └── Ustawienia (SettingsScreen) ──> SAF (Zapisz / Przywróć JSON), Eksport CSV, Kalendarz
+```
+
+## Zasady konwersji czasu i obsługi braku ocen
+
+- **Konwersja czasu (`WatchStats.formatMinutes`)**:
+  - `dni = totalMinutes / 1440`
+  - `godziny = (totalMinutes % 1440) / 60`
+  - `minuty = totalMinutes % 60`
+  - Wartość `0` wyświetlana jest jako `0 min`. Ujemny czas trwania zgłasza `IllegalArgumentException`.
+- **Brak ocen użytkowników**:
+  - Gdy tytuł nie ma jeszcze lokalnych ocen, średnia przyjmuje wartość `null`, a interfejs wyświetla komunikat `Ocena użytkowników: brak ocen` (bez dzielenia przez zero i bez sztucznego zera).
+
+## Wybór bazy Room i tryb offline
+
+Wybrano lokalną bazę **Room (SQLite)** zamiast wymaganego zewnętrznego backendu, ponieważ aplikacja do śledzenia seansów musi działać niezawodnie również bez zasięgu (np. w podróży). Wszystkie zapisy (obejrzane odcinki, biblioteka, komentarze, statystyki) działają w pełni offline. Po odzyskaniu dostępu do sieci aplikacja automatycznie dociąga plakaty, szczegóły odcinków, obsadę, rekomendacje i nadchodzące premiery z TMDB.
+
+## Dane testowe
+
+Przy pierwszym uruchomieniu baza inicjalizuje się zestawem demonstracyjnym:
+- **4 seriale** o zróżnicowanej liczbie i długości odcinków: *The Simpsons* (23 min, 801 odc.), *Solar Opposites* (22 min, 59 odc.), *Rick and Morty* (22 min, 91 odc.), *Breaking Bad* (47 min, 62 odc.),
+- **2 filmy bez recenzji**: *Incepcja* (148 min) oraz *Interstellar* (169 min).
+
+## Instrukcja uruchomienia
+
+1. Otwórz folder `WatchTime` w Android Studio (JDK 17, Android SDK 35).
+2. Podłącz telefon z włączonym debugowaniem USB albo uruchom emulator (min. API 26).
+3. Zbuduj i uruchom aplikację przyciskiem **Run (`Shift + F10`)** lub z terminala:
    ```bash
    ./gradlew assembleDebug
    ```
-4. Testy jednostkowe można uruchomić poleceniem:
+4. Uruchom testy jednostkowe:
    ```bash
    ./gradlew testDebugUnitTest
    ```
 
-## Przypadki testowe
+## Znane ograniczenia
 
-- **Pusta historia seansów** – licznik pokazuje `0 min`, brak wyjątków przy obliczeniach.
-- **Walidacja komentarza** – `CommentEntity` odrzuca pustą treść oraz ocenę spoza zakresu `1–10`.
-- **Walidacja czasu trwania** – obliczenia odrzucają ujemne wartości czasu seansu (`IllegalArgumentException`).
-- **Zaznaczanie całego sezonu** – dodanie rekordów dla wszystkich odcinków sezonu od razu aktualizuje łączny czas w statystykach.
-- **Eksport CSV** – wygenerowany plik zawiera nagłówki, kodowanie UTF-8 z BOM (poprawne polskie znaki w Excelu) oraz escapowanie cudzysłowów.
+- Publiczne komentarze zapisywane są lokalnie w bazie Room i synchronizowane w kopii JSON; współdzielenie w czasie rzeczywistym między wieloma urządzeniami wymagałoby podpięcia własnego serwera (np. Firebase Firestore lub REST API).
+- W trybie całkowicie offline nowe wyszukiwania w TMDB oraz ładowanie niepobranych jeszcze plakatów nie są dostępne (działają wyłącznie dane zapisane lokalnie).
+- Część starszych lub bardzo nowych odcinków w TMDB nie ma pełnego polskiego opisu – aplikacja automatycznie pobiera wtedy opis w języku angielskim.
+
+## Źródła
+
+- Dokumentacja Android Developers (Jetpack Compose, Room, Navigation, CalendarContract, Storage Access Framework): https://developer.android.com/
+- The Movie Database (TMDB) API v3: https://developer.themoviedb.org/reference/intro/getting-started
+- Retrofit & OkHttp: https://square.github.io/retrofit/
+- Coil for Jetpack Compose: https://coil-kt.github.io/coil/compose/

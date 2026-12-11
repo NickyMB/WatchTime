@@ -1,5 +1,6 @@
 package pl.wsb.watchtime.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -8,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -18,10 +20,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import pl.wsb.watchtime.domain.model.WatchStats
 import pl.wsb.watchtime.ui.theme.DarkBackground
 import pl.wsb.watchtime.ui.theme.PurpleAccent
 import pl.wsb.watchtime.ui.viewmodel.WatchTimeViewModel
@@ -30,6 +34,7 @@ import pl.wsb.watchtime.ui.viewmodel.WatchTimeViewModel
 fun StatsScreen(
     viewModel: WatchTimeViewModel
 ) {
+    val context = LocalContext.current
     val stats by viewModel.watchStats.collectAsState()
     val monthlyBars by viewModel.monthlyWatchBars.collectAsState()
     val recentActivities by viewModel.recentActivityList.collectAsState()
@@ -51,14 +56,37 @@ fun StatsScreen(
         contentPadding = PaddingValues(top = 18.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Tytuł "Statystyki"
+        // Tytuł "Statystyki" + przycisk udostępniania wyniku (Share Intent)
         item {
-            Text(
-                text = "Statystyki",
-                color = PurpleAccent,
-                fontWeight = FontWeight.Bold,
-                fontSize = 30.sp
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Statystyki",
+                    color = PurpleAccent,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 30.sp
+                )
+                IconButton(
+                    onClick = {
+                        val summary = "Mój wynik w WatchTime: ${WatchStats.formatMinutes(totalMin)} " +
+                            "(łącznie $totalMin min, $moviesCount filmów i $episodesCount odcinków seriali)."
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, summary)
+                        }
+                        context.startActivity(Intent.createChooser(shareIntent, "Udostępnij wynik WatchTime"))
+                    }
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Share,
+                        contentDescription = "Udostępnij wynik",
+                        tint = PurpleAccent
+                    )
+                }
+            }
         }
 
         // Duża wyśrodkowana fioletowa karta "Czas Spędzony na Oglądaniu"

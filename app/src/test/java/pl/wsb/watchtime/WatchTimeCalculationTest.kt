@@ -3,6 +3,7 @@ package pl.wsb.watchtime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.fail
 import org.junit.Test
+import pl.wsb.watchtime.data.local.entity.CommentEntity
 import pl.wsb.watchtime.domain.model.WatchStats
 import pl.wsb.watchtime.domain.usecase.CalculateWatchTimeUseCase
 
@@ -97,6 +98,36 @@ class WatchTimeCalculationTest {
             fail("Powinien zostać wyrzucony wyjątek dla ujemnego czasu trwania!")
         } catch (e: IllegalArgumentException) {
             assertEquals("Czas trwania seansu nie może być ujemny!", e.message)
+        }
+    }
+
+    @Test
+    fun `test empty comment content throws IllegalArgumentException`() {
+        try {
+            CommentEntity(
+                mediaId = 456L,
+                author = "Jan",
+                content = "   ",
+                rating = 8
+            )
+            fail("Pusty komentarz powinien zostać odrzucony!")
+        } catch (e: IllegalArgumentException) {
+            assertEquals("Treść komentarza nie może być pusta!", e.message)
+        }
+    }
+
+    @Test
+    fun `test out of range comment rating throws IllegalArgumentException`() {
+        try {
+            CommentEntity(
+                mediaId = 456L,
+                author = "Jan",
+                content = "Świetny odcinek",
+                rating = 11
+            )
+            fail("Ocena spoza zakresu 1-10 powinna zostać odrzucona!")
+        } catch (e: IllegalArgumentException) {
+            assertEquals("Ocena musi mieścić się w przedziale od 1 do 10", e.message)
         }
     }
 }

@@ -10,7 +10,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.*
+import androidx.navigation.navArgument
 import pl.wsb.watchtime.ui.screens.*
 import pl.wsb.watchtime.ui.theme.DarkBackground
 import pl.wsb.watchtime.ui.theme.DarkCard
@@ -51,7 +53,7 @@ fun WatchTimeNavGraph(
             }
         },
         bottomBar = {
-            if (currentRoute != "media_details") {
+            if (currentRoute?.startsWith("media_details") != true) {
                 NavigationBar(
                     containerColor = Color(0xFF1A1822),
                     tonalElevation = 0.dp
@@ -107,8 +109,7 @@ fun WatchTimeNavGraph(
                 HomeScreen(
                     viewModel = viewModel,
                     onNavigateToMedia = { id, type ->
-                        viewModel.selectMedia(id, type)
-                        navController.navigate("media_details")
+                        navController.navigate("media_details/$id/$type")
                     }
                 )
             }
@@ -116,8 +117,7 @@ fun WatchTimeNavGraph(
                 SearchScreen(
                     viewModel = viewModel,
                     onNavigateToMedia = { id, type ->
-                        viewModel.selectMedia(id, type)
-                        navController.navigate("media_details")
+                        navController.navigate("media_details/$id/$type")
                     }
                 )
             }
@@ -125,8 +125,7 @@ fun WatchTimeNavGraph(
                 UpcomingScreen(
                     viewModel = viewModel,
                     onNavigateToMedia = { id, type ->
-                        viewModel.selectMedia(id, type)
-                        navController.navigate("media_details")
+                        navController.navigate("media_details/$id/$type")
                     }
                 )
             }
@@ -140,7 +139,20 @@ fun WatchTimeNavGraph(
                     viewModel = viewModel
                 )
             }
-            composable("media_details") {
+            composable(
+                route = "media_details/{mediaId}/{mediaType}",
+                arguments = listOf(
+                    navArgument("mediaId") { type = NavType.LongType },
+                    navArgument("mediaType") { type = NavType.StringType }
+                )
+            ) { backStackEntry ->
+                val mediaId = backStackEntry.arguments?.getLong("mediaId") ?: 0L
+                val mediaType = backStackEntry.arguments?.getString("mediaType") ?: "tv"
+                LaunchedEffect(mediaId, mediaType) {
+                    if (viewModel.selectedMediaState.value.mediaEntity?.id != mediaId) {
+                        viewModel.selectMedia(mediaId, mediaType)
+                    }
+                }
                 MediaDetailsScreen(
                     viewModel = viewModel,
                     onBack = { navController.popBackStack() }

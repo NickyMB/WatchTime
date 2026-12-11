@@ -18,7 +18,7 @@ import java.util.Calendar
 
 @Database(
     entities = [MediaEntity::class, WatchRecordEntity::class, CommentEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -122,6 +122,54 @@ abstract class AppDatabase : RoomDatabase() {
                     inLibrary = true
                 )
 
+                val breakingBad = MediaEntity(
+                    id = 1396L,
+                    title = "Breaking Bad",
+                    mediaType = "tv",
+                    posterPath = "/ztkUQFLlC19CCMYHW9o1zWhJRNq.jpg",
+                    backdropPath = "/tsRyrv3Mu4H7C1M1y2e8q2Q5Q8.jpg",
+                    overview = "Nauczyciel chemii ze zdiagnozowanym rakiem płuc zaczyna produkować metamfetaminę, aby zabezpieczyć finansowo swoją rodzinę.",
+                    releaseDate = "2008-01-20",
+                    runtimeMinutes = 47,
+                    numberOfSeasons = 5,
+                    numberOfEpisodes = 62,
+                    genres = "Dramat, Kryminał",
+                    voteAverage = 8.9,
+                    inLibrary = true
+                )
+
+                val inception = MediaEntity(
+                    id = 27205L,
+                    title = "Incepcja",
+                    mediaType = "movie",
+                    posterPath = "/edv5CZvWj09upOsy2Y6IwDhK8bt.jpg",
+                    backdropPath = "/8ZTVqvKDQ8emSGUEMjsS4yHAwrp.jpg",
+                    overview = "Złodziej wykradający sekrety z ludzkiej podświadomości otrzymuje zlecenie wszczepienia idei do umysłu spadkobiercy imperium.",
+                    releaseDate = "2010-07-16",
+                    runtimeMinutes = 148,
+                    numberOfSeasons = 0,
+                    numberOfEpisodes = 0,
+                    genres = "Akcja, Sci-Fi, Przygodowy",
+                    voteAverage = 8.4,
+                    inLibrary = true
+                )
+
+                val interstellar = MediaEntity(
+                    id = 157336L,
+                    title = "Interstellar",
+                    mediaType = "movie",
+                    posterPath = "/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg",
+                    backdropPath = "/rAiYTfKGqDCRIIqo664sY9XZIvQ.jpg",
+                    overview = "Zespół badaczy wyrusza w podróż przez tunel czasoprzestrzenny w poszukiwaniu nowego domu dla ludzkości.",
+                    releaseDate = "2014-11-05",
+                    runtimeMinutes = 169,
+                    numberOfSeasons = 0,
+                    numberOfEpisodes = 0,
+                    genres = "Przygodowy, Dramat, Sci-Fi",
+                    voteAverage = 8.4,
+                    inLibrary = true
+                )
+
                 val archivedHistory = MediaEntity(
                     id = 999999L,
                     title = "Archiwum obejrzanych seriali",
@@ -138,7 +186,17 @@ abstract class AppDatabase : RoomDatabase() {
                     inLibrary = false
                 )
 
-                mediaDao.insertMediaList(listOf(simpsons, solarOpposites, rickAndMorty, archivedHistory))
+                mediaDao.insertMediaList(
+                    listOf(
+                        simpsons,
+                        solarOpposites,
+                        rickAndMorty,
+                        breakingBad,
+                        inception,
+                        interstellar,
+                        archivedHistory
+                    )
+                )
 
                 // Daty:
                 // 1) Listopad 2026: 14.11.2026 10:09 -> 23 min
