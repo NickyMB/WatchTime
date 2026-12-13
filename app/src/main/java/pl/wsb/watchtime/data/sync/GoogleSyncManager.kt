@@ -214,7 +214,12 @@ class GoogleSyncManager(
                 ?: return@withContext Result.failure(IllegalArgumentException("Nieprawidłowy format pliku kopii zapasowej."))
 
             if (payload.mediaItems.isNotEmpty()) {
-                database.mediaDao().insertMediaList(payload.mediaItems)
+                for (item in payload.mediaItems) {
+                    val insertedId = database.mediaDao().insertMedia(item)
+                    if (insertedId == -1L) {
+                        database.mediaDao().updateMedia(item)
+                    }
+                }
             }
             if (payload.watchRecords.isNotEmpty()) {
                 database.watchRecordDao().insertRecords(payload.watchRecords)

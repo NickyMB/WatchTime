@@ -45,7 +45,8 @@ data class MediaProgressItem(
     val totalEpisodesCount: Int,
     val lastWatchedText: String?,
     val nextEpisodeText: String?,
-    val progressFraction: Float
+    val progressFraction: Float,
+    val lastWatchedAt: Long = 0L
 )
 
 data class UpcomingGroup(

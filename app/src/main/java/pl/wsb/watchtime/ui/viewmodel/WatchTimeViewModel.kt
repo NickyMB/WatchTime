@@ -115,15 +115,18 @@ class WatchTimeViewModel(
                 else null to "Do obejrzenia (${media.runtimeMinutes} min)"
             }
 
+            val latestTimestamp = mediaRecords.maxOfOrNull { it.watchedAt } ?: 0L
+
             MediaProgressItem(
                 media = media,
                 watchedEpisodesCount = watchedCount,
                 totalEpisodesCount = totalEpisodes,
                 lastWatchedText = lastText,
                 nextEpisodeText = nextText,
-                progressFraction = progressFraction
+                progressFraction = progressFraction,
+                lastWatchedAt = latestTimestamp
             )
-        }
+        }.sortedByDescending { it.lastWatchedAt }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Wyszukiwanie
@@ -276,7 +279,7 @@ class WatchTimeViewModel(
                             overview = details.overview?.takeIf { it.isNotBlank() } ?: item.overview,
                             voteAverage = details.voteAverage ?: item.voteAverage
                         )
-                        mediaDao.insertMedia(updated)
+                        mediaDao.updateMedia(updated)
                     } else {
                         val details = tmdbApi.getMovieDetails(item.id)
                         val updated = item.copy(
@@ -286,7 +289,7 @@ class WatchTimeViewModel(
                             overview = details.overview?.takeIf { it.isNotBlank() } ?: item.overview,
                             voteAverage = details.voteAverage ?: item.voteAverage
                         )
-                        mediaDao.insertMedia(updated)
+                        mediaDao.updateMedia(updated)
                     }
                 } catch (_: Exception) {
                     // offline lub brak zmian dla pojedynczego tytułu
@@ -693,14 +696,22 @@ class WatchTimeViewModel(
             val updatedWatched = updatedRecords.map { it.episodeNumber }.toSet()
             val isFullyWatched = current.seasonEpisodes.isNotEmpty() && updatedWatched.containsAll(current.seasonEpisodes.map { it.episodeNumber })
 
+            val updatedMedia = if (!isWatched && !media.inLibrary) media.copy(inLibrary = true) else media
             _selectedMediaState.update {
                 it.copy(
-                    mediaEntity = if (!isWatched && !media.inLibrary) media.copy(inLibrary = true) else media,
+                    mediaEntity = updatedMedia,
                     watchedEpisodeNumbers = updatedWatched,
                     isSeasonFullyWatched = isFullyWatched
                 )
             }
             scheduleAutoSync()
+
+            // Jeśli właśnie ukończono cały sezon, automatycznie przenieś na następny sezon
+            if (!isWatched && isFullyWatched && season < updatedMedia.numberOfSeasons) {
+                val nextSeason = season + 1
+                _statusMessage.value = "Ukończono Sezon $season! Przeniesiono na Sezon $nextSeason."
+                selectSeason(nextSeason)
+            }
         }
     }
 
@@ -713,6 +724,7 @@ class WatchTimeViewModel(
         val current = _selectedMediaState.value
         val media = current.mediaEntity ?: return
         if (current.isMovie) return
+        val season = current.selectedSeasonNumber
 
         viewModelScope.launch(Dispatchers.IO) {
             if (watched) {
@@ -721,28 +733,36 @@ class WatchTimeViewModel(
                 }
                 markSeasonWatchedUseCase.markSeasonAsWatched(
                     mediaId = media.id,
-                    seasonNumber = current.selectedSeasonNumber,
+                    seasonNumber = season,
                     fallbackEpisodeCount = current.seasonEpisodes.size.coerceAtLeast(10),
                     fallbackDurationMinutes = media.runtimeMinutes
                 )
             } else {
                 markSeasonWatchedUseCase.unmarkSeason(
                     mediaId = media.id,
-                    seasonNumber = current.selectedSeasonNumber
+                    seasonNumber = season
                 )
             }
 
-            val updatedRecords = watchDao.getAllRecordsDirect().filter { it.mediaId == media.id && it.seasonNumber == current.selectedSeasonNumber }
+            val updatedRecords = watchDao.getAllRecordsDirect().filter { it.mediaId == media.id && it.seasonNumber == season }
             val updatedWatched = updatedRecords.map { it.episodeNumber }.toSet()
+            val updatedMedia = if (watched && !media.inLibrary) media.copy(inLibrary = true) else media
 
             _selectedMediaState.update {
                 it.copy(
-                    mediaEntity = if (watched && !media.inLibrary) media.copy(inLibrary = true) else media,
+                    mediaEntity = updatedMedia,
                     watchedEpisodeNumbers = updatedWatched,
                     isSeasonFullyWatched = watched
                 )
             }
             scheduleAutoSync()
+
+            // Automatyczne przejście na następny sezon po oznaczeniu całego sezonu jako obejrzanego
+            if (watched && season < updatedMedia.numberOfSeasons) {
+                val nextSeason = season + 1
+                _statusMessage.value = "Sezon $season obejrzany! Przeniesiono na Sezon $nextSeason."
+                selectSeason(nextSeason)
+            }
         }
     }
 

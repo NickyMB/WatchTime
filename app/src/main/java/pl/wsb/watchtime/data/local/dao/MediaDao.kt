@@ -27,10 +27,10 @@ interface MediaDao {
     @Query("UPDATE media_items SET inLibrary = :inLibrary WHERE id = :id")
     suspend fun setInLibrary(id: Long, inLibrary: Boolean)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertMedia(media: MediaEntity)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertMedia(media: MediaEntity): Long
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertMediaList(mediaList: List<MediaEntity>)
 
     @Update

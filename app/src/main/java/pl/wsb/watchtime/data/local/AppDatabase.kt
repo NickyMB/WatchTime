@@ -60,8 +60,8 @@ abstract class AppDatabase : RoomDatabase() {
                 super.onOpen(db)
                 INSTANCE?.let { database ->
                     CoroutineScope(Dispatchers.IO).launch {
-                        val count = database.mediaDao().getMediaByIdDirect(456L)
-                        if (count == null) {
+                        val existing = database.mediaDao().getAllMediaDirect()
+                        if (existing.isEmpty()) {
                             populateInitialDemoData(database)
                         }
                     }

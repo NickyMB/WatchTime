@@ -35,7 +35,7 @@ fun HomeScreen(
     onNavigateToMedia: (Long, String) -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Moje Seriale, 1 = Moje Filmy
-    var selectedFilter by remember { mutableIntStateOf(0) } // 0 = Wszystkie, 1 = Zakończone, 2 = W trakcie
+    var selectedFilter by remember { mutableIntStateOf(2) } // Domyślnie: 2 = W trakcie (dalej oglądane seriale)
     var isGridView by remember { mutableStateOf(false) }
 
     val mediaItems by viewModel.mediaProgressList.collectAsState()
@@ -47,7 +47,11 @@ fun HomeScreen(
         }
         when (selectedFilter) {
             1 -> typeFiltered.filter { it.progressFraction >= 1.0f }
-            2 -> typeFiltered.filter { it.progressFraction in 0.001f..0.999f }
+            2 -> if (selectedTab == 0) {
+                typeFiltered.filter { it.progressFraction in 0.001f..0.999f }
+            } else {
+                typeFiltered.filter { it.progressFraction < 1.0f }
+            }
             else -> typeFiltered
         }
     }
@@ -140,7 +144,7 @@ fun HomeScreen(
             }
         }
 
-        // Pigułki filtrów (Wszystkie, Zakończone, W trakcie)
+        // Pigułki filtrów (W trakcie, Wszystkie, Zakończone)
         item {
             Row(
                 modifier = Modifier
@@ -148,6 +152,11 @@ fun HomeScreen(
                     .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                FilterChipCustom(
+                    label = "W trakcie",
+                    isSelected = selectedFilter == 2,
+                    onClick = { selectedFilter = 2 }
+                )
                 FilterChipCustom(
                     label = "Wszystkie",
                     isSelected = selectedFilter == 0,
@@ -157,11 +166,6 @@ fun HomeScreen(
                     label = "Zakończone",
                     isSelected = selectedFilter == 1,
                     onClick = { selectedFilter = 1 }
-                )
-                FilterChipCustom(
-                    label = "W trakcie",
-                    isSelected = selectedFilter == 2,
-                    onClick = { selectedFilter = 2 }
                 )
             }
         }
