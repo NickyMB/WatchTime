@@ -2,6 +2,7 @@ package pl.wsb.watchtime
 
 import android.app.Application
 import pl.wsb.watchtime.data.local.AppDatabase
+import pl.wsb.watchtime.data.notifications.NotificationHelper
 import pl.wsb.watchtime.data.remote.TmdbClient
 import pl.wsb.watchtime.data.sync.GoogleSyncManager
 
@@ -16,6 +17,9 @@ class WatchTimeApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+
+        // Rejestracja kategorii (kanałów) powiadomień w ustawieniach systemu Android
+        NotificationHelper.createNotificationChannels(this)
 
         // Inicjalizacja bazy danych Room
         database = AppDatabase.getDatabase(this)

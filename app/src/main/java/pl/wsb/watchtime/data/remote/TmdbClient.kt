@@ -19,12 +19,17 @@ object TmdbClient {
         val original = chain.request()
         val originalHttpUrl = original.url
 
-        val url = originalHttpUrl.newBuilder()
+        val urlBuilder = originalHttpUrl.newBuilder()
             .addQueryParameter("api_key", apiKey)
-            .build()
+
+        // Automatycznie dopasowuje język zapytań TMDB do języka aplikacji wybranego w Androidzie
+        val currentLang = java.util.Locale.getDefault().language
+        if (currentLang == "en" && originalHttpUrl.queryParameter("language") == "pl-PL") {
+            urlBuilder.setQueryParameter("language", "en-US")
+        }
 
         val request = original.newBuilder()
-            .url(url)
+            .url(urlBuilder.build())
             .build()
 
         chain.proceed(request)

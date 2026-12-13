@@ -1,12 +1,61 @@
 <resources>
     <string name="app_name">WatchTime</string>
-    <string name="dashboard">Dashboard</string>
-    <string name="discover">Odkrywaj</string>
-    <string name="upcoming">Nadchodzące</string>
-    <string name="profile">Profil</string>
-    <string name="mark_season_watched">Zaznacz cały sezon jako obejrzany</string>
-    <string name="season_unmark">Odznacz cały sezon</string>
-    <string name="export_csv">Eksportuj historię do CSV</string>
-    <string name="google_sign_in">Zaloguj przez Google</string>
-    <string name="google_sync">Synchronizuj z chmurą Google</string>
+
+    <!-- Dolna nawigacja -->
+    <string name="nav_home">Główna</string>
+    <string name="nav_search">Szukaj</string>
+    <string name="nav_upcoming">Nadchodzące</string>
+    <string name="nav_stats">Statystyki</string>
+    <string name="nav_settings">Ustawienia</string>
+
+    <!-- Ekran główny -->
+    <string name="tab_my_series">Moje Seriale</string>
+    <string name="tab_my_movies">Moje Filmy</string>
+    <string name="filter_in_progress">W trakcie</string>
+    <string name="filter_all">Wszystkie</string>
+    <string name="filter_completed">Zakończone</string>
+    <string name="rec_series_title">Mogą Ci się spodobać (Seriale)</string>
+    <string name="rec_movies_title">Mogą Ci się spodobać (Filmy)</string>
+
+    <!-- Kalendarz / Nadchodzące -->
+    <string name="calendar_title">Kalendarz</string>
+    <string name="calendar_today">Dzisiaj</string>
+
+    <!-- Statystyki -->
+    <string name="stats_title">Statystyki</string>
+    <string name="stats_time_spent">Czas Spędzony na Oglądaniu</string>
+    <string name="stats_movies">Filmy</string>
+    <string name="stats_episodes">Odcinki seriali</string>
+    <string name="stats_monthly">Oglądanie w miesiącach (minuty)</string>
+    <string name="stats_recent">Ostatnia aktywność</string>
+
+    <!-- Szukaj -->
+    <string name="search_title">Szukaj</string>
+    <string name="search_placeholder">Wpisz tytuł filmu lub serialu...</string>
+    <string name="search_trending">Popularne w tym tygodniu</string>
+
+    <!-- Ustawienia -->
+    <string name="settings_title">Ustawienia</string>
+    <string name="settings_lang_notif_title">Język i powiadomienia (Android)</string>
+    <string name="settings_lang_notif_desc">Zmieniaj język aplikacji oraz zarządzaj kategoriami powiadomień bezpośrednio w ustawieniach systemu Android.</string>
+    <string name="settings_change_language">Język aplikacji (Ustawienia Androida)</string>
+    <string name="settings_notification_settings">Powiadomienia i kategorie (Android)</string>
+    <string name="settings_test_notification">Wyślij testowe powiadomienie</string>
+    <string name="settings_notification_categories">Kategorie powiadomień</string>
+
+    <!-- Grupy i kanały powiadomień Androida -->
+    <string name="notif_group_premieres">Premiery i przypomnienia</string>
+    <string name="notif_group_activity">Aktywność i synchronizacja</string>
+
+    <string name="notif_channel_episodes_name">Nadchodzące odcinki</string>
+    <string name="notif_channel_episodes_desc">Powiadomienia o premierach nowych odcinków obserwowanych seriali.</string>
+
+    <string name="notif_channel_movies_name">Premiery filmowe</string>
+    <string name="notif_channel_movies_desc">Powiadomienia o premierach obserwowanych filmów.</string>
+
+    <string name="notif_channel_sync_name">Synchronizacja i kopie zapasowe</string>
+    <string name="notif_channel_sync_desc">Informacje o automatycznej synchronizacji i kopiach zapasowych w chmurze.</string>
+
+    <string name="notif_channel_community_name">Komentarze i społeczność</string>
+    <string name="notif_channel_community_desc">Powiadomienia o nowych opiniach i aktywności społeczności.</string>
 </resources>

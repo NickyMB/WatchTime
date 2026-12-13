@@ -18,11 +18,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import pl.wsb.watchtime.R
 import pl.wsb.watchtime.data.remote.TmdbClient
 import pl.wsb.watchtime.domain.model.UpcomingEpisodeCardItem
 import pl.wsb.watchtime.ui.theme.DarkBackground
@@ -102,7 +104,7 @@ fun UpcomingScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Kalendarz",
+                    text = stringResource(R.string.calendar_title),
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
                     fontSize = 24.sp
@@ -124,7 +126,7 @@ fun UpcomingScreen(
                         )
                     }
                     Text(
-                        text = "Dzisiaj",
+                        text = stringResource(R.string.calendar_today),
                         color = PurpleAccent,
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp,

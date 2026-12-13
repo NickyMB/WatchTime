@@ -18,11 +18,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import pl.wsb.watchtime.R
 import pl.wsb.watchtime.data.remote.TmdbClient
 import pl.wsb.watchtime.domain.model.MediaProgressItem
 import pl.wsb.watchtime.ui.theme.DarkBackground
@@ -86,7 +88,7 @@ fun HomeScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "Moje Seriale",
+                            text = stringResource(R.string.tab_my_series),
                             color = if (selectedTab == 0) PurpleAccent else Color(0xFFB59CE8).copy(alpha = 0.7f),
                             fontWeight = FontWeight.Bold,
                             fontSize = 17.sp,
@@ -111,7 +113,7 @@ fun HomeScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "Moje Filmy",
+                            text = stringResource(R.string.tab_my_movies),
                             color = if (selectedTab == 1) PurpleAccent else Color(0xFFB59CE8).copy(alpha = 0.7f),
                             fontWeight = FontWeight.Bold,
                             fontSize = 17.sp,
@@ -153,17 +155,17 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 FilterChipCustom(
-                    label = "W trakcie",
+                    label = stringResource(R.string.filter_in_progress),
                     isSelected = selectedFilter == 2,
                     onClick = { selectedFilter = 2 }
                 )
                 FilterChipCustom(
-                    label = "Wszystkie",
+                    label = stringResource(R.string.filter_all),
                     isSelected = selectedFilter == 0,
                     onClick = { selectedFilter = 0 }
                 )
                 FilterChipCustom(
-                    label = "Zakończone",
+                    label = stringResource(R.string.filter_completed),
                     isSelected = selectedFilter == 1,
                     onClick = { selectedFilter = 1 }
                 )
@@ -227,7 +229,7 @@ fun HomeScreen(
             item {
                 Column(modifier = Modifier.padding(top = 8.dp)) {
                     Text(
-                        text = if (selectedTab == 0) "Mogą Ci się spodobać (Seriale)" else "Mogą Ci się spodobać (Filmy)",
+                        text = if (selectedTab == 0) stringResource(R.string.rec_series_title) else stringResource(R.string.rec_movies_title),
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         fontSize = 19.sp,

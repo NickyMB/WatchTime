@@ -19,11 +19,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import pl.wsb.watchtime.R
 import pl.wsb.watchtime.data.remote.TmdbClient
 import pl.wsb.watchtime.data.remote.model.TmdbSearchResult
 import pl.wsb.watchtime.ui.theme.DarkBackground
@@ -51,7 +53,7 @@ fun SearchScreen(
         // Nagłówek "Szukaj"
         item {
             Text(
-                text = "Szukaj",
+                text = stringResource(R.string.search_title),
                 color = PurpleAccent,
                 fontWeight = FontWeight.Bold,
                 fontSize = 30.sp
@@ -66,7 +68,7 @@ fun SearchScreen(
                 modifier = Modifier.fillMaxWidth(),
                 placeholder = {
                     Text(
-                        "Wpisz tytuł filmu lub serialu...",
+                        stringResource(R.string.search_placeholder),
                         color = Color(0xFF888492),
                         fontSize = 15.sp
                     )

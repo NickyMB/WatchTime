@@ -21,10 +21,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import pl.wsb.watchtime.R
 import pl.wsb.watchtime.domain.model.WatchStats
 import pl.wsb.watchtime.ui.theme.DarkBackground
 import pl.wsb.watchtime.ui.theme.PurpleAccent
@@ -64,7 +66,7 @@ fun StatsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Statystyki",
+                    text = stringResource(R.string.stats_title),
                     color = PurpleAccent,
                     fontWeight = FontWeight.Bold,
                     fontSize = 30.sp
@@ -105,7 +107,7 @@ fun StatsScreen(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = "Czas Spędzony na Oglądaniu",
+                        text = stringResource(R.string.stats_time_spent),
                         color = Color(0xFFD9C9FF),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold

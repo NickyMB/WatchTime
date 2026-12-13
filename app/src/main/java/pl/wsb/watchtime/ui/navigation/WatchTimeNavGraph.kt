@@ -5,6 +5,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -13,6 +14,7 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.*
 import androidx.navigation.navArgument
+import pl.wsb.watchtime.R
 import pl.wsb.watchtime.ui.screens.*
 import pl.wsb.watchtime.ui.theme.DarkBackground
 import pl.wsb.watchtime.ui.theme.DarkCard
@@ -60,16 +62,24 @@ fun WatchTimeNavGraph(
                 ) {
                     Screen.bottomNavItems.forEach { screen ->
                         val selected = currentRoute == screen.route
+                        val localizedLabel = when (screen) {
+                            Screen.Home -> stringResource(R.string.nav_home)
+                            Screen.Search -> stringResource(R.string.nav_search)
+                            Screen.Upcoming -> stringResource(R.string.nav_upcoming)
+                            Screen.Stats -> stringResource(R.string.nav_stats)
+                            Screen.Settings -> stringResource(R.string.nav_settings)
+                            else -> screen.title
+                        }
                         NavigationBarItem(
                             icon = {
                                 Icon(
                                     imageVector = screen.icon,
-                                    contentDescription = screen.title
+                                    contentDescription = localizedLabel
                                 )
                             },
                             label = {
                                 Text(
-                                    text = screen.title,
+                                    text = localizedLabel,
                                     fontSize = 10.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1,
