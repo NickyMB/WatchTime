@@ -2,6 +2,11 @@
 
 Aplikacja na Androida do śledzenia obejrzanych filmów i seriali, wykonana na przedmiot **Systemy urządzeń mobilnych (SUM)** (Informatyka II stopnia, WSB Merito – Chorzów, prowadzący: mgr inż. Arkadiusz Banasik).
 
+## Pobierz aplikację (Android APK)
+
+- **Bezpośrednie pobranie najnowszej wersji:** [Pobierz WatchTime.apk](https://github.com/NickyMB/WatchTime/releases/latest/download/WatchTime.apk)
+- **Wszystkie wydania:** [GitHub Releases](https://github.com/NickyMB/WatchTime/releases)
+
 Pełny opis architektury, modelu danych, przypadków użycia i testów znajduje się również w pliku [DOKUMENTACJA.md](DOKUMENTACJA.md).
 
 ## Cel projektu
