@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="logo.png" alt="WatchTime Logo" width="128" />
+</p>
+
 # WatchTime
 
 Aplikacja na Androida do śledzenia obejrzanych filmów i seriali, wykonana na przedmiot **Systemy urządzeń mobilnych (SUM)** (Informatyka II stopnia, WSB Merito – Chorzów, prowadzący: mgr inż. Arkadiusz Banasik).
