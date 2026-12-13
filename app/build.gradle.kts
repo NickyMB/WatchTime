@@ -25,11 +25,13 @@ android {
         buildConfigField("String", "TMDB_API_KEY", "\"4e44d9029b1270a757cddc766a1bcb63\"")
     }
 
-    signingConfigs {
-        create("release") {
-            val keystorePath = System.getenv("RELEASE_KEYSTORE_PATH")
-            if (!keystorePath.isNullOrBlank() && file(keystorePath).exists()) {
-                storeFile = file(keystorePath)
+    val releaseKeystorePath = System.getenv("RELEASE_KEYSTORE_PATH")
+    val hasReleaseKeystore = !releaseKeystorePath.isNullOrBlank() && file(releaseKeystorePath).exists()
+
+    if (hasReleaseKeystore) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(releaseKeystorePath!!)
                 storePassword = System.getenv("RELEASE_STORE_PASSWORD") ?: "watchtime123"
                 keyAlias = System.getenv("RELEASE_KEY_ALIAS") ?: "watchtime"
                 keyPassword = System.getenv("RELEASE_KEY_PASSWORD") ?: "watchtime123"
@@ -44,9 +46,8 @@ android {
         release {
             isMinifyEnabled = false
             isDebuggable = false
-            val releaseSigning = signingConfigs.getByName("release")
-            if (releaseSigning.storeFile != null) {
-                signingConfig = releaseSigning
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
             }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

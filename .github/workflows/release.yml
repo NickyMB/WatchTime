@@ -46,7 +46,7 @@ jobs:
           fi
 
       - name: Run unit tests
-        run: ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitTest
+        run: ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" testDebugUnitTest --stacktrace
 
       - name: Build Signed Release APK
         env:
@@ -54,7 +54,7 @@ jobs:
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD || 'watchtime123' }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS || 'watchtime' }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD || 'watchtime123' }}
-        run: ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" assembleRelease
+        run: ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" assembleRelease --stacktrace
 
       - name: Verify Signed Release APK
         run: |
