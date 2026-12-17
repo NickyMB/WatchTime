@@ -121,10 +121,16 @@ fun SearchScreen(
             }
     }
 
+    val preferredMediaType = when (discoveryFilter) {
+        1 -> "tv"
+        2 -> "movie"
+        else -> null
+    }
+
     // Automatyczne dociąganie kolejnych propozycji w tle, gdy w talii zostaje mało kart (bez podmiany karty na wierzchu)
     LaunchedEffect(discoveryDeck.size, discoveryFilter) {
         if (discoveryDeck.size <= 6) {
-            viewModel.loadMoreDiscoveryCards()
+            viewModel.loadMoreDiscoveryCards(preferredMediaType)
         }
     }
 
@@ -532,7 +538,7 @@ fun SearchScreen(
                                 )
                                 Spacer(modifier = Modifier.height(14.dp))
                                 Button(
-                                    onClick = { viewModel.loadMoreDiscoveryCards() },
+                                    onClick = { viewModel.loadMoreDiscoveryCards(preferredMediaType) },
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = PurpleAccent)
                                 ) {

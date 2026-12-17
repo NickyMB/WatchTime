@@ -432,9 +432,9 @@ class WatchTimeViewModel(
      * Buduje wiadomość zaproszenia (do wysłania na Facebooku / Messengerze)
      * z zakodowanym tokenem profilu WT1:... – bez zapisywania znajomych na serwerze.
      */
-    fun buildFacebookInviteMessage(): String {
+    fun buildMyFriendToken(): String {
         val stats = watchStats.value
-        val items = mediaProgressList.value.take(10).map { item ->
+        val items = mediaProgressList.value.take(15).map { item ->
             FriendWatchingItem(
                 id = item.media.id,
                 title = item.media.title,
@@ -452,10 +452,38 @@ class WatchTimeViewModel(
             watchedEpisodesCount = stats.watchedEpisodesCount,
             watchingItems = items
         )
-        val token = syncManager.encodeFriendProfileToken(myProfile)
+        return syncManager.encodeFriendProfileToken(myProfile)
+    }
+
+    fun buildFacebookInviteMessage(): String {
+        val stats = watchStats.value
+        val token = buildMyFriendToken()
         return "Hej! Porównaj ze mną co oglądamy w WatchTime (${WatchStats.formatMinutes(stats.totalMinutes)}).\n" +
             "Wklej ten kod w zakładce Statystyki -> Znajomi:\n\n$token\n\n" +
             "Pobierz WatchTime: https://github.com/NickyMB/WatchTime/releases/latest/download/WatchTime.apk"
+    }
+
+    /**
+     * Dodaje zaproszoną osobę od razu do listy znajomych (ze statusem oczekiwania na kod zwrotny).
+     * Gdy znajomy odeśle swój kod WT1:..., wpis automatycznie się zaktualizuje jego prawdziwymi danymi.
+     */
+    fun addInvitedFriendPlaceholder(friendName: String) {
+        val cleaned = friendName.trim()
+        if (cleaned.isBlank()) return
+        val existingSameName = syncManager.localFriends.value.firstOrNull {
+            it.nickname.equals(cleaned, ignoreCase = true)
+        }
+        if (existingSameName != null) return
+        val placeholder = FriendProfileItem(
+            friendCode = "INV-${System.currentTimeMillis() % 100000}",
+            nickname = cleaned,
+            totalMinutes = 0,
+            watchedMoviesCount = 0,
+            watchedEpisodesCount = 0,
+            watchingItems = emptyList()
+        )
+        syncManager.saveLocalFriend(placeholder)
+        _statusMessage.value = "Dodano $cleaned do znajomych (wysłano zaproszenie)!"
     }
 
     fun addFriendFromInviteText(rawInput: String) {
@@ -468,6 +496,14 @@ class WatchTimeViewModel(
             _statusMessage.value = "To jest Twój własny profil!"
             return
         }
+        // Jeśli wcześniej dodano tę osobę jako zaproszoną (INV-...) o tej samej nazwie, zastąp placeholder pełnym profilem
+        syncManager.localFriends.value
+            .firstOrNull {
+                it.friendCode.startsWith("INV-") &&
+                    it.nickname.equals(parsed.nickname, ignoreCase = true)
+            }
+            ?.let { syncManager.removeLocalFriend(it.friendCode) }
+
         syncManager.saveLocalFriend(parsed)
         _statusMessage.value = "Dodano znajomego: ${parsed.nickname} (zapisano lokalnie na telefonie)!"
     }
@@ -942,20 +978,25 @@ class WatchTimeViewModel(
      * Dociąga kolejną stronę proponowanych filmów i seriali w tle i dopisuje je wyłącznie na koniec talii,
      * nie zmieniając nigdy karty aktualnie wyświetlanej na wierzchu.
      */
-    fun loadMoreDiscoveryCards() {
+    fun loadMoreDiscoveryCards(preferredMediaType: String? = null) {
         if (_isLoadingMoreDiscovery.value) return
         viewModelScope.launch(Dispatchers.IO) {
             _isLoadingMoreDiscovery.value = true
             try {
-                val excluded = syncManager.excludedRecommendationIds.value + _dismissedDiscoveryIds.value
+                val libraryIds = mediaDao.getLibraryMediaDirect().map { it.id }.toSet()
+                val excluded = syncManager.excludedRecommendationIds.value + _dismissedDiscoveryIds.value + libraryIds
                 val dislikedGenres = syncManager.dislikedGenreCounts.value
                 val existingIds = _recommendations.value.map { it.id }.toMutableSet()
                 val collectedFresh = mutableListOf<TmdbSearchResult>()
 
-                // Spróbuj do 3 kolejnych stron, aż znajdziemy nowe nieoglądane i nieodrzucone propozycje
+                fun matchesType(item: TmdbSearchResult): Boolean {
+                    return preferredMediaType == null || item.effectiveMediaType == preferredMediaType
+                }
+
+                // Spróbuj do 3 kolejnych stron z silnika rekomendacji
                 repeat(3) {
-                    if (collectedFresh.size >= 12) return@repeat
-                    discoveryPage = (discoveryPage % 50) + 1
+                    if (collectedFresh.count(::matchesType) >= 10) return@repeat
+                    discoveryPage = (discoveryPage % 100) + 1
                     val pageRecs = recommendationEngine.getRecommendations(
                         extraExcludedIds = excluded + existingIds,
                         dislikedGenreCounts = dislikedGenres,
@@ -968,13 +1009,41 @@ class WatchTimeViewModel(
                     }
                 }
 
+                // Gwarantowany bezpośredni fallback z TMDB Discover dla wybranego typu (Seriale / Filmy / Oba)
+                if (collectedFresh.count(::matchesType) < 6) {
+                    val directPage = (discoveryPage % 100) + 1
+                    discoveryPage = directPage
+                    if (preferredMediaType == null || preferredMediaType == "tv") {
+                        try {
+                            val tvRes = tmdbApi.discoverTvByGenres(genreIds = null, withoutGenres = null, page = directPage).results
+                            for (item in tvRes) {
+                                if (!item.posterPath.isNullOrBlank() && item.id !in excluded && existingIds.add(item.id)) {
+                                    collectedFresh.add(item.copy(mediaType = "tv"))
+                                }
+                            }
+                        } catch (_: Exception) { }
+                    }
+                    if (preferredMediaType == null || preferredMediaType == "movie") {
+                        try {
+                            val movieRes = tmdbApi.discoverMoviesByGenres(genreIds = null, withoutGenres = null, page = directPage).results
+                            for (item in movieRes) {
+                                if (!item.posterPath.isNullOrBlank() && item.id !in excluded && existingIds.add(item.id)) {
+                                    collectedFresh.add(item.copy(mediaType = "movie"))
+                                }
+                            }
+                        } catch (_: Exception) { }
+                    }
+                }
+
                 if (collectedFresh.isNotEmpty()) {
                     _recommendations.update { existing ->
                         (existing + collectedFresh).distinctBy { it.id }
                     }
+                } else {
+                    _statusMessage.value = "Sprawdź połączenie z internetem i spróbuj ponownie."
                 }
             } catch (_: Exception) {
-                // ignoruj błąd sieci
+                _statusMessage.value = "Brak połączenia z internetem – nie udało się pobrać kolejnych pozycji."
             } finally {
                 _isLoadingMoreDiscovery.value = false
             }

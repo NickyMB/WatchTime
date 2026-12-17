@@ -1,6 +1,10 @@
 package pl.wsb.watchtime.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -15,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cake
 import androidx.compose.material.icons.filled.CompareArrows
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Movie
@@ -71,6 +76,8 @@ fun StatsScreen(
 
     var friendCodeInput by remember { mutableStateOf("") }
     var selectedFriendForCompare by remember { mutableStateOf<FriendProfileItem?>(null) }
+    var showInviteFriendDialog by remember { mutableStateOf(false) }
+    var inviteFriendNameInput by remember { mutableStateOf("") }
 
     val totalMin = stats.totalMinutes
     val years = totalMin / WatchStats.MINUTES_PER_YEAR
@@ -94,6 +101,66 @@ fun StatsScreen(
             onOpenMedia = { id, type ->
                 selectedFriendForCompare = null
                 onNavigateToMedia(id, type)
+            }
+        )
+    }
+
+    // Okno wysyłania zaproszenia – od razu dodaje zapraszaną osobę do listy znajomych!
+    if (showInviteFriendDialog) {
+        AlertDialog(
+            onDismissRequest = { showInviteFriendDialog = false },
+            containerColor = Color(0xFF22202B),
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFD5D2DF),
+            title = { Text("Zaproś znajomego", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Wpisz imię lub nick znajomego — od razu pojawi się na Twojej liście znajomych, a po wysłaniu zaproszenia i wklejeniu jego kodu zaktualizują się jego statystyki.",
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp
+                    )
+                    OutlinedTextField(
+                        value = inviteFriendNameInput,
+                        onValueChange = { inviteFriendNameInput = it },
+                        placeholder = { Text("Np. Kamil, Ania...", color = Color(0xFF888492)) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = PurpleAccent,
+                            unfocusedBorderColor = Color(0xFF383446),
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White
+                        )
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (inviteFriendNameInput.isNotBlank()) {
+                            viewModel.addInvitedFriendPlaceholder(inviteFriendNameInput)
+                        }
+                        inviteFriendNameInput = ""
+                        showInviteFriendDialog = false
+                        val inviteText = viewModel.buildFacebookInviteMessage()
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, inviteText)
+                        }
+                        context.startActivity(
+                            Intent.createChooser(shareIntent, "Wyślij profil przez Facebook / Messenger")
+                        )
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PurpleAccent)
+                ) {
+                    Text("Dodaj i wyślij", color = Color.Black, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showInviteFriendDialog = false }) {
+                    Text("Anuluj", color = Color(0xFFB5B2C2))
+                }
             }
         )
     }
@@ -476,16 +543,7 @@ fun StatsScreen(
                     )
 
                     Button(
-                        onClick = {
-                            val inviteText = viewModel.buildFacebookInviteMessage()
-                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, inviteText)
-                            }
-                            context.startActivity(
-                                Intent.createChooser(shareIntent, "Wyślij profil przez Facebook / Messenger")
-                            )
-                        },
+                        onClick = { showInviteFriendDialog = true },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = PurpleAccent)
@@ -498,9 +556,35 @@ fun StatsScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Udostępnij profil na Facebook / Messenger",
+                            text = "Wyślij zaproszenie (Facebook / Messenger)",
                             color = Color.Black,
                             fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            val token = viewModel.buildMyFriendToken()
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("WatchTime Friend Code", token))
+                            Toast.makeText(context, "Skopiowano Twój kod użytkownika!", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, PurpleAccent.copy(alpha = 0.6f))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ContentCopy,
+                            contentDescription = null,
+                            tint = PurpleAccent,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Kopiuj swój kod użytkownika",
+                            color = PurpleAccent,
+                            fontWeight = FontWeight.SemiBold,
                             fontSize = 13.sp
                         )
                     }
@@ -575,8 +659,12 @@ fun StatsScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "${WatchStats.formatMinutes(friend.totalMinutes)} • ${friend.watchedEpisodesCount} odc.",
-                                        color = PurpleAccent,
+                                        text = if (friend.friendCode.startsWith("INV-")) {
+                                            "Zaproszenie wysłane • wklej kod zwrotny"
+                                        } else {
+                                            "${WatchStats.formatMinutes(friend.totalMinutes)} • ${friend.watchedEpisodesCount} odc."
+                                        },
+                                        color = if (friend.friendCode.startsWith("INV-")) Color(0xFFFFB74D) else PurpleAccent,
                                         fontSize = 12.sp
                                     )
                                 }
