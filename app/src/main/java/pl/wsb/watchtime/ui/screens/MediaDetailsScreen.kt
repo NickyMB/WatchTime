@@ -280,6 +280,49 @@ fun MediaDetailsScreen(
                 }
 
                 Column(modifier = Modifier.padding(16.dp)) {
+                    // PRZYCISK: Obejrzałem cały serial (można kliknąć wielokrotnie: 1×, 2×, 3×...)
+                    Button(
+                        onClick = { viewModel.markWholeSeriesWatched() },
+                        enabled = !state.isMarkingWholeSeries,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (state.seriesWatchCount > 0) PurpleDeep else PurpleAccent
+                        )
+                    ) {
+                        if (state.isMarkingWholeSeries) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Zapisywanie wszystkich odcinków...",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (state.seriesWatchCount > 0) Icons.Default.Replay else Icons.Default.DoneAll,
+                                contentDescription = null,
+                                tint = if (state.seriesWatchCount > 0) PurpleAccent else Color.Black
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (state.seriesWatchCount > 0) {
+                                    "Obejrzałem cały serial jeszcze raz (${state.seriesWatchCount}×)"
+                                } else {
+                                    "Obejrzałem cały serial"
+                                },
+                                color = if (state.seriesWatchCount > 0) Color.White else Color.Black,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
                     Text(
                         text = "Wybierz Sezon",
                         style = MaterialTheme.typography.titleMedium,

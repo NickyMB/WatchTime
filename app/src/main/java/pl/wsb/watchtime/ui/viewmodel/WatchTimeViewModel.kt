@@ -45,6 +45,8 @@ data class SelectedMediaUiState(
     val watchedEpisodeNumbers: Set<Int> = emptySet(),
     val isSeasonFullyWatched: Boolean = false,
     val seasonRewatchCount: Int = 0,
+    val seriesWatchCount: Int = 0,
+    val isMarkingWholeSeries: Boolean = false,
     val isMovieWatched: Boolean = false,
     val movieWatchCount: Int = 0,
     val comments: List<CombinedComment> = emptyList(),
@@ -111,7 +113,10 @@ class WatchTimeViewModel(
                 .maxWithOrNull(compareBy<WatchRecordEntity> { it.seasonNumber }.thenBy { it.episodeNumber })
 
             val (lastText, nextText) = if (media.mediaType == "tv") {
-                if (watchedCount > 0 && furthestRecord != null) {
+                val fullSeriesRuns = if (totalEpisodes > 0) mediaRecords.size / totalEpisodes else 0
+                if (fullSeriesRuns >= 2) {
+                    "Obejrzano cały serial ${fullSeriesRuns}×" to null
+                } else if (watchedCount > 0 && furthestRecord != null) {
                     val s = furthestRecord.seasonNumber
                     val e = furthestRecord.episodeNumber
                     "Ostatni: S${s}E$e | Następny: S${s}E${e + 1}" to null
@@ -595,6 +600,9 @@ class WatchTimeViewModel(
                     records.filter { it.seasonNumber == targetSeason },
                     episodes
                 )
+                val seriesWatchCount = if (!isMovie && local.numberOfEpisodes > 0) {
+                    records.count { it.seasonNumber > 0 } / local.numberOfEpisodes
+                } else 0
 
                 _selectedMediaState.value = SelectedMediaUiState(
                     mediaEntity = local,
@@ -604,6 +612,7 @@ class WatchTimeViewModel(
                     watchedEpisodeNumbers = watchedEpisodes,
                     isSeasonFullyWatched = isSeasonFullyWatched,
                     seasonRewatchCount = seasonRewatchCount,
+                    seriesWatchCount = seriesWatchCount,
                     isMovieWatched = isMovieWatched,
                     movieWatchCount = movieWatchCount,
                     comments = comments,
@@ -834,6 +843,107 @@ class WatchTimeViewModel(
             }
             _statusMessage.value = "Dodano ponowne obejrzenie Sezonu $season (${rewatchCount}×)!"
             scheduleAutoSync()
+        }
+    }
+
+    /**
+     * Oznacza cały serial (wszystkie sezony i odcinki) jako obejrzany.
+     * Można kliknąć wielokrotnie – każde kliknięcie dolicza kolejne pełne obejrzenie serialu (1×, 2×, 3×...).
+     */
+    fun markWholeSeriesWatched() {
+        val current = _selectedMediaState.value
+        val media = current.mediaEntity ?: return
+        if (current.isMovie || current.isMarkingWholeSeries) return
+
+        viewModelScope.launch(Dispatchers.IO) {
+            _selectedMediaState.update { it.copy(isMarkingWholeSeries = true) }
+            try {
+                if (!media.inLibrary) {
+                    mediaDao.setInLibrary(media.id, true)
+                }
+
+                val now = System.currentTimeMillis()
+                val defaultDur = media.runtimeMinutes.coerceAtLeast(1)
+                val recordsToInsert = mutableListOf<WatchRecordEntity>()
+
+                // Pobierz dokładną liczbę odcinków dla każdego sezonu jednym zapytaniem TMDB
+                val seasonsSummary = try {
+                    tmdbApi.getTvDetails(media.id).seasons
+                        ?.filter { it.seasonNumber > 0 && it.episodeCount > 0 }
+                        .orEmpty()
+                } catch (_: Exception) {
+                    emptyList()
+                }
+
+                if (seasonsSummary.isNotEmpty()) {
+                    var offset = 0L
+                    for (seasonInfo in seasonsSummary) {
+                        for (epNum in 1..seasonInfo.episodeCount) {
+                            recordsToInsert.add(
+                                WatchRecordEntity(
+                                    mediaId = media.id,
+                                    seasonNumber = seasonInfo.seasonNumber,
+                                    episodeNumber = epNum,
+                                    episodeTitle = "S${seasonInfo.seasonNumber}E$epNum",
+                                    watchedAt = now + offset,
+                                    durationMinutes = defaultDur
+                                )
+                            )
+                            offset += 1L
+                        }
+                    }
+                } else {
+                    val totalSeasons = media.numberOfSeasons.coerceAtLeast(1)
+                    val totalEps = media.numberOfEpisodes.coerceAtLeast(totalSeasons)
+                    val basePerSeason = (totalEps / totalSeasons).coerceAtLeast(1)
+                    var remaining = totalEps
+                    var offset = 0L
+                    for (s in 1..totalSeasons) {
+                        val count = if (s == totalSeasons) remaining.coerceAtLeast(1) else basePerSeason
+                        remaining -= count
+                        for (epNum in 1..count) {
+                            recordsToInsert.add(
+                                WatchRecordEntity(
+                                    mediaId = media.id,
+                                    seasonNumber = s,
+                                    episodeNumber = epNum,
+                                    episodeTitle = "S${s}E$epNum",
+                                    watchedAt = now + offset,
+                                    durationMinutes = defaultDur
+                                )
+                            )
+                            offset += 1L
+                        }
+                    }
+                }
+
+                watchDao.insertRecords(recordsToInsert)
+
+                val allMediaRecords = watchDao.getAllRecordsDirect().filter { it.mediaId == media.id }
+                val totalEpsForCount = recordsToInsert.size.coerceAtLeast(media.numberOfEpisodes.coerceAtLeast(1))
+                val newSeriesCount = allMediaRecords.count { it.seasonNumber > 0 } / totalEpsForCount
+
+                val currentSeasonRecords = allMediaRecords.filter { it.seasonNumber == current.selectedSeasonNumber }
+                val updatedWatched = currentSeasonRecords.map { it.episodeNumber }.toSet()
+                val seasonRewatchCount = computeSeasonRewatchCount(currentSeasonRecords, current.seasonEpisodes)
+                val addedMinutes = recordsToInsert.sumOf { it.durationMinutes }
+
+                _selectedMediaState.update {
+                    it.copy(
+                        mediaEntity = if (!media.inLibrary) media.copy(inLibrary = true) else media,
+                        watchedEpisodeNumbers = updatedWatched,
+                        isSeasonFullyWatched = true,
+                        seasonRewatchCount = seasonRewatchCount,
+                        seriesWatchCount = newSeriesCount,
+                        isMarkingWholeSeries = false
+                    )
+                }
+                _statusMessage.value = "Obejrzano cały serial (${newSeriesCount}×, +$addedMinutes min)!"
+                scheduleAutoSync()
+            } catch (e: Exception) {
+                _selectedMediaState.update { it.copy(isMarkingWholeSeries = false) }
+                _statusMessage.value = "Nie udało się oznaczyć całego serialu: ${e.localizedMessage ?: "błąd"}"
+            }
         }
     }
 
