@@ -40,7 +40,8 @@ data class ExcludedRecommendationItem(
     val id: Long,
     val title: String,
     val mediaType: String = "tv",
-    val posterPath: String? = null
+    val posterPath: String? = null,
+    val genreIds: List<Int> = emptyList()
 )
 
 data class SyncPayload(
@@ -137,6 +138,36 @@ class GoogleSyncManager(
     )
     val excludedRecommendationIds: StateFlow<Set<Long>> = _excludedRecommendationIds.asStateFlow()
 
+    // Licznik odrzuconych (swipe w lewo / „Nie proponuj”) tytułów per gatunek (TMDB genre_id -> liczba odrzuceń)
+    private val _dislikedGenreCounts = MutableStateFlow<Map<Int, Int>>(loadDislikedGenreCounts())
+    val dislikedGenreCounts: StateFlow<Map<Int, Int>> = _dislikedGenreCounts.asStateFlow()
+
+    private fun loadDislikedGenreCounts(): Map<Int, Int> {
+        val json = prefs.getString("disliked_genre_counts_json", null)
+        if (!json.isNullOrBlank()) {
+            return try {
+                val type = object : TypeToken<Map<Int, Int>>() {}.type
+                gson.fromJson<Map<Int, Int>>(json, type) ?: emptyMap()
+            } catch (_: Exception) {
+                emptyMap()
+            }
+        }
+        // Zbuduj na podstawie już zapisanych wykluczeń, jeśli mają genreIds
+        val counts = mutableMapOf<Int, Int>()
+        for (item in _excludedRecommendations.value) {
+            for (gid in item.genreIds) {
+                counts[gid] = (counts[gid] ?: 0) + 1
+            }
+        }
+        return counts
+    }
+
+    private fun persistDislikedGenres(map: Map<Int, Int>) {
+        val cleaned = map.filterValues { it > 0 }
+        _dislikedGenreCounts.value = cleaned
+        prefs.edit().putString("disliked_genre_counts_json", gson.toJson(cleaned)).apply()
+    }
+
     private fun loadExcludedRecommendations(): List<ExcludedRecommendationItem> {
         val json = prefs.getString("excluded_recommendations_json", null)
         if (!json.isNullOrBlank()) {
@@ -164,8 +195,16 @@ class GoogleSyncManager(
     }
 
     fun excludeFromRecommendations(item: ExcludedRecommendationItem) {
+        val alreadyExists = _excludedRecommendations.value.any { it.id == item.id }
         val updated = listOf(item) + _excludedRecommendations.value.filterNot { it.id == item.id }
         persistExcluded(updated)
+        if (!alreadyExists && item.genreIds.isNotEmpty()) {
+            val nextCounts = _dislikedGenreCounts.value.toMutableMap()
+            for (gid in item.genreIds.distinct()) {
+                nextCounts[gid] = (nextCounts[gid] ?: 0) + 1
+            }
+            persistDislikedGenres(nextCounts)
+        }
     }
 
     fun excludeFromRecommendations(mediaId: Long) {
@@ -173,12 +212,22 @@ class GoogleSyncManager(
     }
 
     fun unexcludeFromRecommendations(mediaId: Long) {
+        val removed = _excludedRecommendations.value.firstOrNull { it.id == mediaId }
         val updated = _excludedRecommendations.value.filterNot { it.id == mediaId }
         persistExcluded(updated)
+        if (removed != null && removed.genreIds.isNotEmpty()) {
+            val nextCounts = _dislikedGenreCounts.value.toMutableMap()
+            for (gid in removed.genreIds.distinct()) {
+                val cur = nextCounts[gid] ?: 0
+                if (cur > 1) nextCounts[gid] = cur - 1 else nextCounts.remove(gid)
+            }
+            persistDislikedGenres(nextCounts)
+        }
     }
 
     fun clearExcludedRecommendations() {
         persistExcluded(emptyList())
+        persistDislikedGenres(emptyMap())
     }
 
     private fun loadOrGenerateFriendCode(): String {

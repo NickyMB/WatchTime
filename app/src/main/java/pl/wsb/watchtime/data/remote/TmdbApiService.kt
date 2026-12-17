@@ -102,6 +102,7 @@ interface TmdbApiService {
     @GET("discover/tv")
     suspend fun discoverTvByGenres(
         @Query("with_genres") genreIds: String,
+        @Query("without_genres") withoutGenres: String? = null,
         @Query("sort_by") sortBy: String = "popularity.desc",
         @Query("language") language: String = "pl-PL",
         @Query("page") page: Int = 1
@@ -110,6 +111,7 @@ interface TmdbApiService {
     @GET("discover/movie")
     suspend fun discoverMoviesByGenres(
         @Query("with_genres") genreIds: String,
+        @Query("without_genres") withoutGenres: String? = null,
         @Query("sort_by") sortBy: String = "popularity.desc",
         @Query("language") language: String = "pl-PL",
         @Query("page") page: Int = 1

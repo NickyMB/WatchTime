@@ -20,7 +20,8 @@ data class TmdbSearchResult(
     @SerializedName("backdrop_path") val backdropPath: String? = null,
     @SerializedName("release_date") val releaseDate: String? = null, // film
     @SerializedName("first_air_date") val firstAirDate: String? = null, // serial
-    @SerializedName("vote_average") val voteAverage: Double? = null
+    @SerializedName("vote_average") val voteAverage: Double? = null,
+    @SerializedName("genre_ids") val genreIds: List<Int>? = null
 ) {
     val displayTitle: String get() = title ?: name ?: "Bez tytułu"
     val effectiveMediaType: String get() = mediaType ?: if (title != null) "movie" else "tv"

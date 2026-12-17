@@ -306,6 +306,7 @@ class WatchTimeViewModel(
     val myFriendCode: StateFlow<String> = syncManager.friendCode
     val excludedRecommendationIds: StateFlow<Set<Long>> = syncManager.excludedRecommendationIds
     val excludedRecommendations: StateFlow<List<ExcludedRecommendationItem>> = syncManager.excludedRecommendations
+    val dislikedGenreCounts: StateFlow<Map<Int, Int>> = syncManager.dislikedGenreCounts
 
     // Synchronizacja i ustawienia
     val googleUser: StateFlow<GoogleUserProfile?> = syncManager.currentUser
@@ -912,7 +913,11 @@ class WatchTimeViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val excluded = syncManager.excludedRecommendationIds.value
-                val recs = recommendationEngine.getRecommendations(extraExcludedIds = excluded)
+                val dislikedGenres = syncManager.dislikedGenreCounts.value
+                val recs = recommendationEngine.getRecommendations(
+                    extraExcludedIds = excluded,
+                    dislikedGenreCounts = dislikedGenres
+                )
                 _recommendations.value = recs
                     .filter { it.id !in excluded }
                     .distinctBy { it.id }
@@ -2329,18 +2334,39 @@ class WatchTimeViewModel(
         }
     }
 
-    fun excludeRecommendationItem(item: TmdbSearchResult) {
+    fun excludeRecommendationItem(item: TmdbSearchResult, silent: Boolean = false) {
+        val prevDislikes = syncManager.dislikedGenreCounts.value
+        val genres = item.genreIds.orEmpty()
         syncManager.excludeFromRecommendations(
             ExcludedRecommendationItem(
                 id = item.id,
                 title = item.displayTitle,
                 mediaType = item.effectiveMediaType,
-                posterPath = item.posterPath
+                posterPath = item.posterPath,
+                genreIds = genres
             )
         )
+        val newDislikes = syncManager.dislikedGenreCounts.value
+        val blockedNow = newDislikes.filterValues { it >= 5 }.keys
+
         _dismissedDiscoveryIds.update { it + item.id }
-        _recommendations.update { list -> list.filterNot { it.id == item.id } }
-        _statusMessage.value = "Wyłączono z proponowanych: ${item.displayTitle}"
+        _recommendations.update { list ->
+            list.filterNot { candidate ->
+                candidate.id == item.id || candidate.genreIds.orEmpty().any { it in blockedNow }
+            }
+        }
+
+        val newlyBlocked = genres.any { gid -> (prevDislikes[gid] ?: 0) < 5 && (newDislikes[gid] ?: 0) >= 5 }
+        if (newlyBlocked) {
+            loadRecommendations()
+        }
+        if (!silent) {
+            _statusMessage.value = if (newlyBlocked) {
+                "Wyłączono ${item.displayTitle} i ograniczono tę kategorię w proponowanych."
+            } else {
+                "Wyłączono z proponowanych: ${item.displayTitle}"
+            }
+        }
     }
 
     fun restoreExcludedRecommendation(mediaId: Long) {

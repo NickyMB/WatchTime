@@ -88,6 +88,7 @@ fun SearchScreen(
     val libraryMedia by viewModel.libraryMedia.collectAsState()
     val dismissedDiscoveryIds by viewModel.dismissedDiscoveryIds.collectAsState()
     val excludedRecIds by viewModel.excludedRecommendationIds.collectAsState()
+    val dislikedGenreCounts by viewModel.dislikedGenreCounts.collectAsState()
     var discoveryFilter by rememberSaveable { mutableIntStateOf(0) } // 0 = Oba, 1 = Seriale, 2 = Filmy
     val availableGenres by viewModel.availableGenres.collectAsState()
     val selectedGenre by viewModel.selectedGenre.collectAsState()
@@ -100,9 +101,11 @@ fun SearchScreen(
         libraryMedia,
         dismissedDiscoveryIds,
         excludedRecIds,
+        dislikedGenreCounts,
         discoveryFilter
     ) {
         val libraryIds = libraryMedia.map { it.id }.toSet()
+        val blockedGenres = dislikedGenreCounts.filterValues { it >= 5 }.keys
         (recommendations + trendingItems)
             .distinctBy { it.id }
             .filter { item ->
@@ -112,7 +115,9 @@ fun SearchScreen(
                     2 -> type == "movie"
                     else -> type == "tv" || type == "movie"
                 }
+                val hasBlockedGenre = item.genreIds.orEmpty().any { it in blockedGenres }
                 matchesFilter &&
+                    !hasBlockedGenre &&
                     item.id !in libraryIds &&
                     item.id !in dismissedDiscoveryIds &&
                     item.id !in excludedRecIds
@@ -414,7 +419,7 @@ fun SearchScreen(
                     TinderSwipeDeck(
                         currentCard = topCard,
                         nextCard = nextCard,
-                        onSwipeLeft = { viewModel.excludeRecommendationItem(topCard) },
+                        onSwipeLeft = { viewModel.excludeRecommendationItem(topCard, silent = true) },
                         onSwipeRight = { viewModel.swipeRightAddToLibrary(topCard) },
                         onOpenDetails = { onNavigateToMedia(topCard.id, topCard.effectiveMediaType) }
                     )

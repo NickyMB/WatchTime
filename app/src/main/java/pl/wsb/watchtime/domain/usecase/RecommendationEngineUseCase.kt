@@ -30,9 +30,13 @@ class RecommendationEngineUseCase(
     /**
      * Generuje propozycje seriali i filmów na bazie podobnych tematyk (gatunków),
      * aktorów oraz wykonawców/twórców z już obejrzanych tytułów.
-     * Wszystkie już obejrzane oraz znajdujące się w bibliotece pozycje są bezwzględnie wykluczane.
+     * Uwzględnia negatywny feedback (swipe w lewo / „Nie proponuj”):
+     * kategorie wielokrotnie odrzucane są obniżane w rankingu, a po przekroczeniu progu całkowicie blokowane.
      */
-    suspend fun getRecommendations(extraExcludedIds: Set<Long> = emptySet()): List<TmdbSearchResult> {
+    suspend fun getRecommendations(
+        extraExcludedIds: Set<Long> = emptySet(),
+        dislikedGenreCounts: Map<Int, Int> = emptyMap()
+    ): List<TmdbSearchResult> {
         return try {
             val watchedRecords = watchRecordDao.getAllRecordsDirect()
             val watchCountByMedia = watchedRecords.groupingBy { it.mediaId }.eachCount()
@@ -53,15 +57,19 @@ class RecommendationEngineUseCase(
             val tvRecs = buildRichRecommendations(
                 seeds = watchedTv.take(6),
                 mediaType = "tv",
-                excludedIds = excludedIds
+                excludedIds = excludedIds,
+                dislikedGenreCounts = dislikedGenreCounts
             )
             val movieRecs = buildRichRecommendations(
                 seeds = watchedMovies.take(6),
                 mediaType = "movie",
-                excludedIds = excludedIds
+                excludedIds = excludedIds,
+                dislikedGenreCounts = dislikedGenreCounts
             )
 
-            // Jeśli dla któregoś typu brak jeszcze obejrzanych pozycji, uzupełnij trendami (wykluczając obejrzane)
+            val hardBlockedGenres = dislikedGenreCounts.filterValues { it >= 5 }.keys
+
+            // Jeśli dla któregoś typu brak jeszcze obejrzanych pozycji, uzupełnij trendami (wykluczając obejrzane i odrzucone gatunki)
             val combined = (tvRecs + movieRecs).toMutableList()
             val seenIds = combined.map { it.id }.toMutableSet()
 
@@ -70,7 +78,9 @@ class RecommendationEngineUseCase(
                     val trending = tmdbApiService.getTrendingWeekly().results
                     for (item in trending) {
                         val type = item.effectiveMediaType
+                        val hasBlockedGenre = item.genreIds.orEmpty().any { it in hardBlockedGenres }
                         if ((type == "tv" || type == "movie") &&
+                            !hasBlockedGenre &&
                             item.id !in excludedIds &&
                             seenIds.add(item.id)
                         ) {
@@ -82,7 +92,9 @@ class RecommendationEngineUseCase(
                 }
             }
 
-            combined.filter { it.id !in excludedIds }.take(28)
+            combined.filter { item ->
+                item.id !in excludedIds && item.genreIds.orEmpty().none { it in hardBlockedGenres }
+            }.take(28)
         } catch (_: Exception) {
             emptyList()
         }
@@ -205,7 +217,8 @@ class RecommendationEngineUseCase(
     private suspend fun buildRichRecommendations(
         seeds: List<MediaEntity>,
         mediaType: String,
-        excludedIds: Set<Long>
+        excludedIds: Set<Long>,
+        dislikedGenreCounts: Map<Int, Int> = emptyMap()
     ): List<TmdbSearchResult> {
         if (seeds.isEmpty()) return emptyList()
 
@@ -248,17 +261,33 @@ class RecommendationEngineUseCase(
             }
         }
 
-        // Kandydaci z punktacją (wyżej = pasuje do wielu sygnałów: aktor/wykonawca + tematyka)
+        // Kategorie zablokowane: >= 5 odrzuceń (lub >= 10 jeśli użytkownik kiedyś ten gatunek oglądał)
+        val blockedGenres = dislikedGenreCounts.entries
+            .filter { (gid, dislikes) ->
+                val watchedTimes = genreFreq[gid] ?: 0
+                if (watchedTimes == 0) dislikes >= 5 else dislikes >= 10
+            }
+            .map { it.key }
+            .toSet()
+
+        // Kandydaci z punktacją (wyżej = pasuje do wielu sygnałów: aktor/wykonawca + oglądane tematyki; niżej = odrzucane tematyki)
         val candidateScores = linkedMapOf<Long, Pair<TmdbSearchResult, Double>>()
 
         fun addCandidate(item: TmdbSearchResult, bonus: Double) {
             if (item.id in excludedIds) return
             if (item.posterPath.isNullOrBlank()) return
+            val itemGenres = item.genreIds.orEmpty()
+            if (itemGenres.any { it in blockedGenres }) return
+
             val normalized = item.copy(mediaType = mediaType)
             val ratingBonus = (item.voteAverage ?: 6.0) * 0.4
+            val watchedGenreBonus = itemGenres.count { it in genreFreq } * 2.0
+            val dislikePenalty = itemGenres.sumOf { dislikedGenreCounts[it] ?: 0 } * 1.5
+            val totalBonus = bonus + ratingBonus + watchedGenreBonus - dislikePenalty
+
             val existing = candidateScores[item.id]
             if (existing == null) {
-                candidateScores[item.id] = normalized to (bonus + ratingBonus)
+                candidateScores[item.id] = normalized to totalBonus
             } else {
                 candidateScores[item.id] = existing.first to (existing.second + bonus)
             }
@@ -286,21 +315,23 @@ class RecommendationEngineUseCase(
             }
         }
 
-        // B. Rekomendacje na bazie najczęstszych tematyk (gatunków)
+        // B. Rekomendacje na bazie najczęstszych tematyk (gatunków), z wykluczeniem zablokowanych gatunków (without_genres)
         val topGenreIds = genreFreq.entries
-            .sortedByDescending { it.value }
+            .filter { it.key !in blockedGenres }
+            .sortedByDescending { it.value - (dislikedGenreCounts[it.key] ?: 0) }
             .take(3)
             .map { it.key }
 
         if (topGenreIds.isNotEmpty()) {
             try {
                 val genreQuery = topGenreIds.joinToString("|")
+                val withoutQuery = blockedGenres.takeIf { it.isNotEmpty() }?.joinToString(",")
                 val discovered = if (mediaType == "tv") {
-                    tmdbApiService.discoverTvByGenres(genreIds = genreQuery)
+                    tmdbApiService.discoverTvByGenres(genreIds = genreQuery, withoutGenres = withoutQuery)
                 } else {
-                    tmdbApiService.discoverMoviesByGenres(genreIds = genreQuery)
+                    tmdbApiService.discoverMoviesByGenres(genreIds = genreQuery, withoutGenres = withoutQuery)
                 }
-                for (item in discovered.results.take(12)) {
+                for (item in discovered.results.take(14)) {
                     addCandidate(item, bonus = 3.5)
                 }
             } catch (_: Exception) {
