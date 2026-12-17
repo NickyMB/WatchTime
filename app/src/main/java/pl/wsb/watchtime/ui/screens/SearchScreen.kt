@@ -1,5 +1,6 @@
 package pl.wsb.watchtime.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -99,6 +100,17 @@ fun SearchScreen(
     val selectedGenre by viewModel.selectedGenre.collectAsState()
     val studioSuggestions by viewModel.studioSuggestions.collectAsState()
     val selectedStudio by viewModel.selectedStudio.collectAsState()
+
+    // Pierwsze cofnięcie usuwa tekst wyszukiwania / filtr kategorii lub studia; dopiero drugie wraca do Home
+    BackHandler(
+        enabled = localQuery.isNotEmpty() || searchQuery.isNotEmpty() || selectedGenre != null || selectedStudio != null
+    ) {
+        localQuery = ""
+        viewModel.onSearchQueryChanged("")
+        if (searchMode != 0) {
+            viewModel.setSearchMode(0)
+        }
+    }
 
     val discoveryDeck = remember(
         recommendations,
