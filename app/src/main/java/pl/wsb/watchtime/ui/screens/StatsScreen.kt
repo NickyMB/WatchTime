@@ -388,7 +388,7 @@ fun StatsScreen(
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.Bottom
                         ) {
-                            monthlyBars.forEach { bar ->
+                            monthlyBars.take(6).forEach { bar ->
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Bottom,
@@ -415,6 +415,97 @@ fun StatsScreen(
                                         color = Color(0xFFB3B0BE)
                                     )
                                 }
+                            }
+                        }
+
+                        // Tabelka: Odcinki / Filmy i Godziny per miesiąc
+                        Spacer(modifier = Modifier.height(20.dp))
+                        HorizontalDivider(color = Color(0xFF2E2A3B), thickness = 1.dp)
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "Podsumowanie miesięczne",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        // Nagłówek tabeli
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF2D2A38))
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Miesiąc",
+                                color = Color(0xFFB5B2C2),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1.2f)
+                            )
+                            Text(
+                                text = "Odc. / Filmy",
+                                color = Color(0xFFB5B2C2),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1.1f)
+                            )
+                            Text(
+                                text = "Czas",
+                                color = Color(0xFFB5B2C2),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        monthlyBars.forEachIndexed { idx, bar ->
+                            val hrs = bar.minutes / 60
+                            val remMins = bar.minutes % 60
+                            val timeStr = if (hrs > 0) "${hrs}h ${remMins}m" else "${remMins} min"
+                            val countStr = buildString {
+                                append("${bar.episodesCount} odc.")
+                                if (bar.moviesCount > 0) append(" / ${bar.moviesCount} f.")
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (idx % 2 == 0) Color(0xFF1A1822) else Color.Transparent)
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = bar.monthLabel,
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.weight(1.2f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = countStr,
+                                    color = Color(0xFFD5D2DF),
+                                    fontSize = 13.sp,
+                                    modifier = Modifier.weight(1.1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = timeStr,
+                                    color = PurpleAccent,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }

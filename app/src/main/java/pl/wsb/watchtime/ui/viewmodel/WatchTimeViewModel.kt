@@ -237,26 +237,32 @@ class WatchTimeViewModel(
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
-    // Słupki oglądania w miesiącach
+    // Słupki i tabelka oglądania w miesiącach (odcinki, filmy, minuty/godziny)
     val monthlyWatchBars: StateFlow<List<MonthlyWatchBar>> = recentRecords.map { records ->
         if (records.isEmpty()) {
             emptyList()
         } else {
-            val format = SimpleDateFormat("MMM yyyy", Locale.US)
-            val monthMap = linkedMapOf<String, Int>()
+            val format = SimpleDateFormat("MMM yyyy", Locale("pl", "PL"))
+            data class MonthAcc(var mins: Int = 0, var eps: Int = 0, var movies: Int = 0)
+            val monthMap = linkedMapOf<String, MonthAcc>()
             records.sortedByDescending { it.watchedAt }.forEach { rec ->
                 val month = format.format(Date(rec.watchedAt))
-                monthMap[month] = (monthMap[month] ?: 0) + rec.durationMinutes
+                    .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale("pl", "PL")) else it.toString() }
+                val acc = monthMap.getOrPut(month) { MonthAcc() }
+                acc.mins += rec.durationMinutes
+                if (rec.seasonNumber > 0) acc.eps += 1 else acc.movies += 1
             }
 
-            val entries = monthMap.entries.take(6)
-            val maxMin = (entries.maxOfOrNull { it.value } ?: 1).coerceAtLeast(1)
-            entries.map { (month, mins) ->
+            val entries = monthMap.entries.take(12)
+            val maxMin = (entries.maxOfOrNull { it.value.mins } ?: 1).coerceAtLeast(1)
+            entries.map { (month, acc) ->
                 MonthlyWatchBar(
                     monthLabel = month,
-                    minutes = mins,
-                    displayValue = "${mins}m",
-                    normalizedHeight = (mins.toFloat() / maxMin.toFloat()).coerceIn(0.06f, 1.0f)
+                    minutes = acc.mins,
+                    episodesCount = acc.eps,
+                    moviesCount = acc.movies,
+                    displayValue = "${acc.mins}m",
+                    normalizedHeight = (acc.mins.toFloat() / maxMin.toFloat()).coerceIn(0.06f, 1.0f)
                 )
             }
         }

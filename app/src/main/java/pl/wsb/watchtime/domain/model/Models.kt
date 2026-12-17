@@ -90,6 +90,8 @@ data class UpcomingEpisodeCardItem(
 data class MonthlyWatchBar(
     val monthLabel: String,
     val minutes: Int,
+    val episodesCount: Int = 0,
+    val moviesCount: Int = 0,
     val displayValue: String,
     val normalizedHeight: Float // 0.0 do 1.0
 )
