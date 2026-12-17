@@ -20,6 +20,7 @@ class RecommendationEngineUseCase(
     private val creditsCache = ConcurrentHashMap<String, TmdbTvCreditsResponse>()
     private val tvCreatorsCache = ConcurrentHashMap<Long, List<TmdbCreator>>()
     private val genreIdsCache = ConcurrentHashMap<String, List<Int>>()
+    private val publishersCache = ConcurrentHashMap<String, List<String>>()
 
     private data class WatchedPersonStats(
         val id: Long,
@@ -218,12 +219,17 @@ class RecommendationEngineUseCase(
                 }
             }
 
-            // 2. Aktorzy oraz wykonawcy/twórcy z obsady i ekipy (do 10 najczęściej oglądanych tytułów)
+            // 2. Aktorzy, wykonawcy/twórcy oraz wydawcy/studia (Netflix, Sony, HBO, Disney+, Warner Bros. itp.)
             val actorMap = mutableMapOf<Long, WatchedPersonStats>()
             val creatorMap = mutableMapOf<Long, WatchedPersonStats>()
+            val publisherWeights = mutableMapOf<String, Int>()
 
             for ((media, count) in watchedMediaList.take(10)) {
                 val weight = (1 + (count / 6).coerceAtMost(3))
+                val publishers = getPublishersCached(media.id, media.mediaType)
+                for (pub in publishers) {
+                    publisherWeights[pub] = (publisherWeights[pub] ?: 0) + weight
+                }
                 val credits = getCreditsCached(media.id, media.mediaType)
                 if (credits != null) {
                     credits.cast.orEmpty()
@@ -271,6 +277,7 @@ class RecommendationEngineUseCase(
             val genreSlices = toPieSlices(genreWeights)
             val actorSlices = toPieSlices(actorMap.values.associate { it.name to it.weight })
             val creatorSlices = toPieSlices(creatorMap.values.associate { it.name to it.weight })
+            val publisherSlices = toPieSlices(publisherWeights)
 
             val (estimatedAge, ageRangeLabel, ageExplanation) = estimateViewerAge(
                 genreWeights = genreWeights,
@@ -281,6 +288,7 @@ class RecommendationEngineUseCase(
                 genreSlices = genreSlices,
                 actorSlices = actorSlices,
                 creatorSlices = creatorSlices,
+                publisherSlices = publisherSlices,
                 estimatedAge = estimatedAge,
                 ageRangeLabel = ageRangeLabel,
                 ageExplanation = ageExplanation,
@@ -458,6 +466,38 @@ class RecommendationEngineUseCase(
             val gIds = details.genres.orEmpty().map { it.id }
             if (gIds.isNotEmpty()) genreIdsCache["tv_$tvId"] = gIds
             creators
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private suspend fun getPublishersCached(mediaId: Long, mediaType: String): List<String> {
+        val key = "${mediaType}_$mediaId"
+        publishersCache[key]?.let { return it }
+        return try {
+            val names = if (mediaType == "tv") {
+                val details = tmdbApiService.getTvDetails(mediaId)
+                tvCreatorsCache[mediaId] = details.createdBy.orEmpty()
+                val gIds = details.genres.orEmpty().map { it.id }
+                if (gIds.isNotEmpty()) genreIdsCache[key] = gIds
+                (details.networks.orEmpty().map { it.name } +
+                    details.productionCompanies.orEmpty().map { it.name })
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                    .take(3)
+            } else {
+                val details = tmdbApiService.getMovieDetails(mediaId)
+                val gIds = details.genres.orEmpty().map { it.id }
+                if (gIds.isNotEmpty()) genreIdsCache[key] = gIds
+                details.productionCompanies.orEmpty()
+                    .map { it.name.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                    .take(3)
+            }
+            publishersCache[key] = names
+            names
         } catch (_: Exception) {
             emptyList()
         }

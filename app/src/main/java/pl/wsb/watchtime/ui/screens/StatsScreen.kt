@@ -925,10 +925,11 @@ private fun TastePieChartCard(
     selectedTab: Int,
     onSelectTab: (Int) -> Unit
 ) {
-    val tabs = listOf("Tematyki", "Aktorzy", "Wykonawcy")
+    val tabs = listOf("Tematyki", "Aktorzy", "Wykonawcy", "Wydawcy")
     val slices: List<PieSliceItem> = when (selectedTab) {
         1 -> profile.actorSlices
         2 -> profile.creatorSlices
+        3 -> profile.publisherSlices
         else -> profile.genreSlices
     }
 
@@ -958,10 +959,10 @@ private fun TastePieChartCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Przełącznik: Tematyki / Aktorzy / Wykonawcy
+            // Przełącznik: Tematyki / Aktorzy / Wykonawcy / Wydawcy
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 tabs.forEachIndexed { idx, title ->
                     val active = selectedTab == idx
@@ -971,13 +972,13 @@ private fun TastePieChartCard(
                             .clip(RoundedCornerShape(10.dp))
                             .background(if (active) PurpleAccent else Color(0xFF2D2A38))
                             .clickable { onSelectTab(idx) }
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = 8.dp, horizontal = 2.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = title,
                             color = if (active) Color.Black else Color(0xFFD5D2DF),
-                            fontSize = 12.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis

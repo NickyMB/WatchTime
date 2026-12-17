@@ -38,6 +38,7 @@ data class TmdbMovieDetails(
     @SerializedName("backdrop_path") val backdropPath: String?,
     @SerializedName("release_date") val releaseDate: String?,
     val genres: List<TmdbGenre>?,
+    @SerializedName("production_companies") val productionCompanies: List<TmdbCompany>? = null,
     @SerializedName("vote_average") val voteAverage: Double?
 )
 
@@ -57,6 +58,7 @@ data class TmdbTvDetails(
     val genres: List<TmdbGenre>?,
     @SerializedName("created_by") val createdBy: List<TmdbCreator>? = null,
     val networks: List<TmdbNetwork>? = null,
+    @SerializedName("production_companies") val productionCompanies: List<TmdbCompany>? = null,
     @SerializedName("origin_country") val originCountry: List<String>? = null,
     @SerializedName("vote_average") val voteAverage: Double?
 )
