@@ -2,7 +2,9 @@
   <img src="logo.png" alt="WatchTime Logo" width="128" />
 </p>
 
-# WatchTime
+# WatchTime — TV Time Alternative
+
+> **Darmowa, otwarta alternatywa dla TV Time (TV Time alternative)** na system Android.
 
 Aplikacja na Androida do śledzenia obejrzanych filmów i seriali, wykonana na przedmiot **Systemy urządzeń mobilnych (SUM)** (Informatyka II stopnia, WSB Merito – Chorzów, prowadzący: mgr inż. Arkadiusz Banasik).
 

@@ -8,7 +8,7 @@
 
 ## 1. Opis i zakres projektu
 
-WatchTime to natywna aplikacja na system Android (Kotlin + Jetpack Compose) służąca do rejestrowania obejrzanych filmów i seriali, obliczania sumarycznego czasu oglądania, przeglądania kalendarza premier oraz dodawania ocen i komentarzy do tytułów i konkretnych odcinków.
+WatchTime to natywna aplikacja na system Android (Kotlin + Jetpack Compose) — darmowa **alternatywa dla TV Time (*TV Time alternative*)** służąca do rejestrowania obejrzanych filmów i seriali, obliczania sumarycznego czasu oglądania, przeglądania kalendarza premier oraz dodawania ocen i komentarzy do tytułów i konkretnych odcinków.
 
 Projekt powstał w oparciu o założenia z instrukcji laboratoryjnej (*Wprowadzenie do projektu aplikacji WatchTime*). Rdzeń aplikacji opiera się na lokalnej bazie danych Room i własnym modelu domenowym, a jako rozszerzenie zintegrowano API The Movie Database (TMDB), eksport CSV, kopię zapasową JSON (SAF) oraz zapis premier w kalendarzu systemowym Androida.
 

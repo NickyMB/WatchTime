@@ -915,6 +915,12 @@ fun SettingsScreen(
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp
                     )
+                    Text(
+                        text = stringResource(R.string.app_tagline),
+                        color = PurpleAccent,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 13.sp
+                    )
 
                     when (val st = updateState) {
                         is UpdateUiState.Checking -> {

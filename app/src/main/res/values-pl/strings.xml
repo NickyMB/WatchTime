@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name">WatchTime</string>
+    <string name="app_tagline">Darmowa alternatywa dla TV Time (TV Time alternative)</string>
 
     <!-- Dolna nawigacja -->
     <string name="nav_home">Główna</string>
