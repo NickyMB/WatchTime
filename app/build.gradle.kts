@@ -15,8 +15,8 @@ android {
         applicationId = "pl.wsb.watchtime"
         minSdk = 26
         targetSdk = 36
-        versionCode = 31
-        versionName = "1.2.15"
+        versionCode = 32
+        versionName = "1.2.16"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

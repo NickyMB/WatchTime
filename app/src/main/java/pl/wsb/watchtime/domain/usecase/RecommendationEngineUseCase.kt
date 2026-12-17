@@ -55,11 +55,25 @@ class RecommendationEngineUseCase(
                 }
             }
 
+            // Zbieramy gatunki z oglądanych produkcji, aby NIGDY nie zablokować ulubionego gatunku użytkownika
+            val watchedGenreIds = mutableSetOf<Int>()
+            for (m in (watchedTv.take(6) + watchedMovies.take(6))) {
+                watchedGenreIds.addAll(getGenreIdsCached(m.id, m.mediaType))
+            }
+
+            // Blokujemy kategorię dopiero po 10 odrzuceniach (np. 10 horrorów) i tylko gdy użytkownik jej nie ogląda
+            val hardBlockedGenres = dislikedGenreCounts.entries
+                .filter { (gid, dislikes) -> dislikes >= 10 && gid !in watchedGenreIds }
+                .map { it.key }
+                .toSet()
+            val withoutQuery = hardBlockedGenres.takeIf { it.isNotEmpty() }?.joinToString(",")
+
             val tvRecs = buildRichRecommendations(
                 seeds = watchedTv.take(6),
                 mediaType = "tv",
                 excludedIds = excludedIds,
                 dislikedGenreCounts = dislikedGenreCounts,
+                blockedGenres = hardBlockedGenres,
                 page = page
             )
             val movieRecs = buildRichRecommendations(
@@ -67,11 +81,9 @@ class RecommendationEngineUseCase(
                 mediaType = "movie",
                 excludedIds = excludedIds,
                 dislikedGenreCounts = dislikedGenreCounts,
+                blockedGenres = hardBlockedGenres,
                 page = page
             )
-
-            val hardBlockedGenres = dislikedGenreCounts.filterValues { it >= 5 }.keys
-            val withoutQuery = hardBlockedGenres.takeIf { it.isNotEmpty() }?.joinToString(",")
 
             // Zawsze dociągaj kolejne strony (trending + popularne discover z without_genres),
             // dzięki czemu talia kart nigdy się nie kończy!
@@ -102,7 +114,7 @@ class RecommendationEngineUseCase(
             if (combined.count { it.effectiveMediaType == "tv" } < 8) {
                 try {
                     val popularTv = tmdbApiService.discoverTvByGenres(
-                        genreIds = "",
+                        genreIds = null,
                         withoutGenres = withoutQuery,
                         page = page
                     ).results
@@ -123,7 +135,7 @@ class RecommendationEngineUseCase(
             if (combined.count { it.effectiveMediaType == "movie" } < 8) {
                 try {
                     val popularMovies = tmdbApiService.discoverMoviesByGenres(
-                        genreIds = "",
+                        genreIds = null,
                         withoutGenres = withoutQuery,
                         page = page
                     ).results
@@ -141,9 +153,25 @@ class RecommendationEngineUseCase(
                 }
             }
 
-            combined.filter { item ->
-                item.id !in excludedIds && item.genreIds.orEmpty().none { it in hardBlockedGenres }
-            }.take(32)
+            // Ostateczny bezpiecznik: jeśli wszystkie filtry wyzerowały wynik, pobierz popularne bez without_genres
+            // (z poszanowaniem wykluczonych ID) i posortuj najmniej odrzucane na początek
+            if (combined.size < 4) {
+                try {
+                    val fallbackTv = tmdbApiService.discoverTvByGenres(genreIds = null, withoutGenres = null, page = page).results
+                    val fallbackMovies = tmdbApiService.discoverMoviesByGenres(genreIds = null, withoutGenres = null, page = page).results
+                    val fallbacks = (
+                        fallbackTv.map { it.copy(mediaType = "tv") } +
+                            fallbackMovies.map { it.copy(mediaType = "movie") }
+                        )
+                        .filter { !it.posterPath.isNullOrBlank() && it.id !in excludedIds && seenIds.add(it.id) }
+                        .sortedBy { item -> item.genreIds.orEmpty().sumOf { dislikedGenreCounts[it] ?: 0 } }
+                    combined.addAll(fallbacks)
+                } catch (_: Exception) {
+                    // offline
+                }
+            }
+
+            combined.filter { item -> item.id !in excludedIds }.take(32)
         } catch (_: Exception) {
             emptyList()
         }
@@ -268,6 +296,7 @@ class RecommendationEngineUseCase(
         mediaType: String,
         excludedIds: Set<Long>,
         dislikedGenreCounts: Map<Int, Int> = emptyMap(),
+        blockedGenres: Set<Int> = emptySet(),
         page: Int = 1
     ): List<TmdbSearchResult> {
         if (seeds.isEmpty()) return emptyList()
@@ -310,15 +339,6 @@ class RecommendationEngineUseCase(
                 }
             }
         }
-
-        // Kategorie zablokowane: >= 5 odrzuceń (lub >= 10 jeśli użytkownik kiedyś ten gatunek oglądał)
-        val blockedGenres = dislikedGenreCounts.entries
-            .filter { (gid, dislikes) ->
-                val watchedTimes = genreFreq[gid] ?: 0
-                if (watchedTimes == 0) dislikes >= 5 else dislikes >= 10
-            }
-            .map { it.key }
-            .toSet()
 
         // Kandydaci z punktacją (wyżej = pasuje do wielu sygnałów: aktor/wykonawca + oglądane tematyki; niżej = odrzucane tematyki)
         val candidateScores = linkedMapOf<Long, Pair<TmdbSearchResult, Double>>()

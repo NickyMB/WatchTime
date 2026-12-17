@@ -919,7 +919,6 @@ class WatchTimeViewModel(
             try {
                 val excluded = syncManager.excludedRecommendationIds.value
                 val dislikedGenres = syncManager.dislikedGenreCounts.value
-                val blockedGenres = dislikedGenres.filterValues { it >= 5 }.keys
                 val recs = recommendationEngine.getRecommendations(
                     extraExcludedIds = excluded,
                     dislikedGenreCounts = dislikedGenres,
@@ -927,15 +926,9 @@ class WatchTimeViewModel(
                 )
                 // Dopisuj nowe pozycje wyłącznie NA KONIEC kolejki, aby nigdy nie podmieniać aktualnej karty na wierzchu!
                 _recommendations.update { existing ->
-                    val kept = existing.filter {
-                        it.id !in excluded && it.genreIds.orEmpty().none { g -> g in blockedGenres }
-                    }
+                    val kept = existing.filter { it.id !in excluded }
                     val keptIds = kept.map { it.id }.toSet()
-                    val fresh = recs.filter {
-                        it.id !in excluded &&
-                            it.id !in keptIds &&
-                            it.genreIds.orEmpty().none { g -> g in blockedGenres }
-                    }
+                    val fresh = recs.filter { it.id !in excluded && it.id !in keptIds }
                     (kept + fresh).distinctBy { it.id }
                 }
             } catch (_: Exception) {
@@ -956,7 +949,6 @@ class WatchTimeViewModel(
             try {
                 val excluded = syncManager.excludedRecommendationIds.value + _dismissedDiscoveryIds.value
                 val dislikedGenres = syncManager.dislikedGenreCounts.value
-                val blockedGenres = dislikedGenres.filterValues { it >= 5 }.keys
                 val existingIds = _recommendations.value.map { it.id }.toMutableSet()
                 val collectedFresh = mutableListOf<TmdbSearchResult>()
 
@@ -970,10 +962,7 @@ class WatchTimeViewModel(
                         page = discoveryPage
                     )
                     for (item in pageRecs) {
-                        if (item.id !in excluded &&
-                            item.genreIds.orEmpty().none { g -> g in blockedGenres } &&
-                            existingIds.add(item.id)
-                        ) {
+                        if (item.id !in excluded && existingIds.add(item.id)) {
                             collectedFresh.add(item)
                         }
                     }
@@ -2410,16 +2399,10 @@ class WatchTimeViewModel(
             )
         )
         val newDislikes = syncManager.dislikedGenreCounts.value
-        val blockedNow = newDislikes.filterValues { it >= 5 }.keys
-
         _dismissedDiscoveryIds.update { it + item.id }
-        _recommendations.update { list ->
-            list.filterNot { candidate ->
-                candidate.id == item.id || candidate.genreIds.orEmpty().any { it in blockedNow }
-            }
-        }
+        _recommendations.update { list -> list.filterNot { it.id == item.id } }
 
-        val newlyBlocked = genres.any { gid -> (prevDislikes[gid] ?: 0) < 5 && (newDislikes[gid] ?: 0) >= 5 }
+        val newlyBlocked = genres.any { gid -> (prevDislikes[gid] ?: 0) < 10 && (newDislikes[gid] ?: 0) >= 10 }
         if (newlyBlocked) {
             // Dociągnij nowe karty na koniec talii (bez zmieniania karty na wierzchu!)
             loadMoreDiscoveryCards()

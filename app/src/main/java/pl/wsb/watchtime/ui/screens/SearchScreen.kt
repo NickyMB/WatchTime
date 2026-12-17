@@ -102,11 +102,9 @@ fun SearchScreen(
         libraryMedia,
         dismissedDiscoveryIds,
         excludedRecIds,
-        dislikedGenreCounts,
         discoveryFilter
     ) {
         val libraryIds = libraryMedia.map { it.id }.toSet()
-        val blockedGenres = dislikedGenreCounts.filterValues { it >= 5 }.keys
         (recommendations + trendingItems)
             .distinctBy { it.id }
             .filter { item ->
@@ -116,9 +114,7 @@ fun SearchScreen(
                     2 -> type == "movie"
                     else -> type == "tv" || type == "movie"
                 }
-                val hasBlockedGenre = item.genreIds.orEmpty().any { it in blockedGenres }
                 matchesFilter &&
-                    !hasBlockedGenre &&
                     item.id !in libraryIds &&
                     item.id !in dismissedDiscoveryIds &&
                     item.id !in excludedRecIds
