@@ -56,6 +56,9 @@ fun MediaDetailsScreen(
     val savedNickname by viewModel.userNickname.collectAsState()
     val excludedRecIds by viewModel.excludedRecommendationIds.collectAsState()
     val media = state.mediaEntity
+    val todayIso = remember {
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+    }
 
     var newCommentText by rememberSaveable(media?.id) { mutableStateOf("") }
     var userRating by rememberSaveable(media?.id) { mutableFloatStateOf(8f) }
@@ -302,6 +305,7 @@ fun MediaDetailsScreen(
 
         // AKCJE DLA FILMU
         if (state.isMovie) {
+            val isMovieUnreleased = media.releaseDate.length >= 10 && media.releaseDate.take(10) > todayIso
             item {
                 Column(
                     modifier = Modifier.padding(horizontal = 16.dp),
@@ -309,26 +313,32 @@ fun MediaDetailsScreen(
                 ) {
                     Button(
                         onClick = { viewModel.toggleMovieWatched() },
+                        enabled = !isMovieUnreleased,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (state.isMovieWatched) SuccessGreen else PurpleAccent
+                            containerColor = if (state.isMovieWatched) SuccessGreen else PurpleAccent,
+                            disabledContainerColor = Color(0xFF332F42),
+                            disabledContentColor = Color(0xFFA5A2AF)
                         )
                     ) {
                         Icon(
-                            if (state.isMovieWatched) Icons.Default.CheckCircle else Icons.Default.Add,
+                            if (isMovieUnreleased) Icons.Default.Schedule
+                            else if (state.isMovieWatched) Icons.Default.CheckCircle
+                            else Icons.Default.Add,
                             contentDescription = null,
-                            tint = Color.Black
+                            tint = if (isMovieUnreleased) Color(0xFFFFB74D) else Color.Black
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         val movieLabel = when {
+                            isMovieUnreleased -> "Premiera: ${media.releaseDate} (jeszcze nie wyszedł)"
                             state.movieWatchCount > 1 -> "Film obejrzany (${state.movieWatchCount}×)"
                             state.isMovieWatched -> "Film obejrzany (+${media.runtimeMinutes} min)"
                             else -> "Oznacz jako obejrzany (${media.runtimeMinutes} min)"
                         }
                         Text(
                             text = movieLabel,
-                            color = Color.Black,
+                            color = if (isMovieUnreleased) Color(0xFFD5D2DF) else Color.Black,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -516,13 +526,16 @@ fun MediaDetailsScreen(
                     key = { "s${state.selectedSeasonNumber}_e${it.episodeNumber}" }
                 ) { ep ->
                     val isWatched = state.watchedEpisodeNumbers.contains(ep.episodeNumber)
+                    val isEpUnreleased = !ep.airDate.isNullOrBlank() && ep.airDate.take(10) > todayIso
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 4.dp)
                             .clickable { viewModel.openEpisodeDetails(ep) },
                         shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF22202B))
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isEpUnreleased) Color(0xFF1C1A24) else Color(0xFF22202B)
+                        )
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -530,14 +543,18 @@ fun MediaDetailsScreen(
                         ) {
                             Checkbox(
                                 checked = isWatched,
+                                enabled = !isEpUnreleased,
                                 onCheckedChange = { viewModel.toggleEpisode(ep) },
-                                colors = CheckboxDefaults.colors(checkedColor = PurpleAccent)
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = PurpleAccent,
+                                    disabledUncheckedColor = Color(0xFF555164)
+                                )
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "${ep.episodeNumber}. ${ep.name}",
-                                    color = Color.White,
+                                    color = if (isEpUnreleased) Color(0xFF9C98A8) else Color.White,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -550,8 +567,8 @@ fun MediaDetailsScreen(
                                     )
                                     if (!ep.airDate.isNullOrBlank()) {
                                         Text(
-                                            text = " • ${ep.airDate}",
-                                            color = Color(0xFF9C98A8),
+                                            text = if (isEpUnreleased) " • Premiera: ${ep.airDate}" else " • ${ep.airDate}",
+                                            color = if (isEpUnreleased) Color(0xFFFFB74D) else Color(0xFF9C98A8),
                                             fontSize = 13.sp
                                         )
                                     }

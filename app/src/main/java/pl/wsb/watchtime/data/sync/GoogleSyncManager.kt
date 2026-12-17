@@ -48,12 +48,14 @@ data class ExcludedRecommendationItem(
 )
 
 data class SyncPayload(
-    val version: Int = 2,
+    val version: Int = 3,
     val lastSyncTime: Long,
     val userEmail: String,
     val mediaItems: List<MediaEntity>,
     val watchRecords: List<WatchRecordEntity>,
-    val comments: List<CommentEntity>
+    val comments: List<CommentEntity>,
+    val excludedRecommendations: List<ExcludedRecommendationItem>? = null,
+    val dislikedGenreCounts: Map<Int, Int>? = null
 )
 
 sealed class SyncState {
@@ -500,12 +502,14 @@ class GoogleSyncManager(
         val allComments = database.commentDao().getAllCommentsDirect()
 
         return SyncPayload(
-            version = 2,
+            version = 3,
             lastSyncTime = System.currentTimeMillis(),
             userEmail = _currentUser.value?.email ?: "auto-sync@watchtime.local",
             mediaItems = allMedia,
             watchRecords = allRecords,
-            comments = allComments
+            comments = allComments,
+            excludedRecommendations = _excludedRecommendations.value,
+            dislikedGenreCounts = _dislikedGenreCounts.value
         )
     }
 
@@ -620,6 +624,9 @@ class GoogleSyncManager(
                 }
             }
 
+            // Scal również odrzucone propozycje oraz preferencje kategorii, aby zachowały się między aktualizacjami!
+            mergeExcludedFromPayload(payload)
+
             prefs.edit()
                 .putString("last_cloud_backup_json", payloadJson)
                 .putLong("last_sync_timestamp", payload.lastSyncTime)
@@ -629,6 +636,23 @@ class GoogleSyncManager(
             Result.success(payload.mediaItems.count { it.inLibrary })
         } catch (e: Exception) {
             Result.failure(e)
+        }
+    }
+
+    private fun mergeExcludedFromPayload(payload: SyncPayload) {
+        val restoredExcluded = payload.excludedRecommendations.orEmpty()
+        if (restoredExcluded.isNotEmpty()) {
+            val existingIds = _excludedRecommendations.value.map { it.id }.toSet()
+            val merged = _excludedRecommendations.value + restoredExcluded.filter { it.id !in existingIds }
+            persistExcluded(merged)
+        }
+        val restoredDislikes = payload.dislikedGenreCounts.orEmpty()
+        if (restoredDislikes.isNotEmpty()) {
+            val mergedDislikes = _dislikedGenreCounts.value.toMutableMap()
+            for ((gid, cnt) in restoredDislikes) {
+                mergedDislikes[gid] = maxOf(mergedDislikes[gid] ?: 0, cnt)
+            }
+            persistDislikedGenres(mergedDislikes)
         }
     }
 
@@ -684,6 +708,7 @@ class GoogleSyncManager(
             if (payload.comments.isNotEmpty()) {
                 database.commentDao().insertComments(payload.comments)
             }
+            mergeExcludedFromPayload(payload)
 
             val now = System.currentTimeMillis()
             prefs.edit().putLong("last_sync_timestamp", now).apply()
@@ -729,6 +754,7 @@ class GoogleSyncManager(
             if (payload.comments.isNotEmpty()) {
                 database.commentDao().insertComments(payload.comments)
             }
+            mergeExcludedFromPayload(payload)
             true
         } catch (_: Exception) {
             false

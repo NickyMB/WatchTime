@@ -864,6 +864,10 @@ class WatchTimeViewModel(
      * Szybkie oznaczenie filmu lub serialu jako obejrzanego bezpośrednio z listy wyszukiwania (bez wchodzenia w kartę).
      */
     fun quickMarkSearchItemWatched(item: TmdbSearchResult) {
+        if (isUnreleasedDate(item.effectiveDate)) {
+            _statusMessage.value = "„${item.displayTitle}” nie miał jeszcze premiery (${item.effectiveDate})."
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val isMovie = item.effectiveMediaType == "movie"
@@ -1572,6 +1576,13 @@ class WatchTimeViewModel(
         return episodes.minOfOrNull { ep -> countsByEp[ep.episodeNumber] ?: 0 } ?: 0
     }
 
+    private fun isUnreleasedDate(dateIso: String?): Boolean {
+        val cleaned = dateIso?.trim().orEmpty()
+        if (cleaned.length < 10) return false
+        val todayIso = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        return cleaned.take(10) > todayIso
+    }
+
     fun toggleEpisode(episode: TmdbEpisodeSummary) {
         toggleEpisodeWatched(episode.episodeNumber)
     }
@@ -1583,13 +1594,17 @@ class WatchTimeViewModel(
 
         viewModelScope.launch(Dispatchers.IO) {
             val isWatched = current.watchedEpisodeNumbers.contains(episodeNumber)
+            val ep = current.seasonEpisodes.find { it.episodeNumber == episodeNumber }
+            if (!isWatched && isUnreleasedDate(ep?.airDate)) {
+                _statusMessage.value = "Ten odcinek nie miał jeszcze premiery (${ep?.airDate})."
+                return@launch
+            }
             if (isWatched) {
                 watchDao.deleteRecord(media.id, season, episodeNumber)
             } else {
                 if (!media.inLibrary) {
                     mediaDao.setInLibrary(media.id, true)
                 }
-                val ep = current.seasonEpisodes.find { it.episodeNumber == episodeNumber }
                 val duration = ep?.runtime?.takeIf { it > 0 } ?: media.runtimeMinutes
                 watchDao.insertRecord(
                     WatchRecordEntity(
@@ -1824,6 +1839,10 @@ class WatchTimeViewModel(
 
         viewModelScope.launch(Dispatchers.IO) {
             val currentlyWatched = current.isMovieWatched
+            if (!currentlyWatched && isUnreleasedDate(media.releaseDate)) {
+                _statusMessage.value = "Ten film ma premierę dopiero ${media.releaseDate} – nie można go jeszcze oznaczyć jako obejrzany."
+                return@launch
+            }
             if (currentlyWatched) {
                 watchDao.deleteRecord(media.id, 0, 0)
             } else {
@@ -1863,6 +1882,10 @@ class WatchTimeViewModel(
         val current = _selectedMediaState.value
         val media = current.mediaEntity ?: return
         if (!current.isMovie) return
+        if (isUnreleasedDate(media.releaseDate)) {
+            _statusMessage.value = "Ten film nie miał jeszcze premiery (${media.releaseDate})."
+            return
+        }
 
         viewModelScope.launch(Dispatchers.IO) {
             if (!media.inLibrary) {
@@ -2552,6 +2575,12 @@ class WatchTimeViewModel(
         if (newlyBlocked) {
             // Dociągnij nowe karty na koniec talii (bez zmieniania karty na wierzchu!)
             loadMoreDiscoveryCards()
+        }
+        // Zapisz odrzucone propozycje w tle do kopii zapasowej (aby przetrwały aktualizacje!)
+        autoSyncJob?.cancel()
+        autoSyncJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(1200)
+            syncManager.performSync()
         }
         if (!silent) {
             _statusMessage.value = if (newlyBlocked) {

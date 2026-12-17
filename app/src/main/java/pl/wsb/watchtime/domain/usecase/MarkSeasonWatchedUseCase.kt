@@ -25,9 +25,14 @@ class MarkSeasonWatchedUseCase(
             val currentTime = System.currentTimeMillis()
 
             try {
-                // Próba pobrania szczegółowych metadanych sezonu z TMDB
+                // Próba pobrania szczegółowych metadanych sezonu z TMDB (pomijając nieemitowane jeszcze odcinki!)
+                val todayIso = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
                 val seasonDetails = tmdbApiService.getTvSeasonDetails(mediaId, seasonNumber)
                 for (ep in seasonDetails.episodes) {
+                    val airDate = ep.airDate?.trim().orEmpty()
+                    if (airDate.length >= 10 && airDate.take(10) > todayIso) {
+                        continue // Nie oznaczaj odcinków, które jeszcze nie wyszły!
+                    }
                     val duration = ep.runtime ?: fallbackDurationMinutes
                     recordsToInsert.add(
                         WatchRecordEntity(
