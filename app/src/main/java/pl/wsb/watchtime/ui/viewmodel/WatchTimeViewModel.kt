@@ -246,6 +246,7 @@ class WatchTimeViewModel(
     val dismissedDiscoveryIds: StateFlow<Set<Long>> = _dismissedDiscoveryIds.asStateFlow()
 
     private val discoverySwipeHistory = ArrayDeque<Pair<TmdbSearchResult, String>>()
+    private val pendingDiscoveryJobs = java.util.concurrent.ConcurrentHashMap<Long, Job>()
     private val _canUndoDiscoverySwipe = MutableStateFlow(false)
     val canUndoDiscoverySwipe: StateFlow<Boolean> = _canUndoDiscoverySwipe.asStateFlow()
 
@@ -940,12 +941,12 @@ class WatchTimeViewModel(
     /**
      * Szybkie oznaczenie filmu lub serialu jako obejrzanego bezpośrednio z listy wyszukiwania (bez wchodzenia w kartę).
      */
-    fun quickMarkSearchItemWatched(item: TmdbSearchResult) {
+    fun quickMarkSearchItemWatched(item: TmdbSearchResult): Job? {
         if (isUnreleasedDate(item.effectiveDate)) {
             _statusMessage.value = "„${item.displayTitle}” nie miał jeszcze premiery (${item.effectiveDate})."
-            return
+            return null
         }
-        viewModelScope.launch(Dispatchers.IO) {
+        return viewModelScope.launch(Dispatchers.IO) {
             try {
                 val isMovie = item.effectiveMediaType == "movie"
                 var entity = mediaDao.getMediaByIdDirect(item.id)
@@ -2728,10 +2729,17 @@ class WatchTimeViewModel(
     }
 
     fun markDiscoveryCardWatched(item: TmdbSearchResult) {
+        if (isUnreleasedDate(item.effectiveDate)) {
+            _statusMessage.value = "„${item.displayTitle}” nie miał jeszcze premiery (${item.effectiveDate})."
+            return
+        }
         discoverySwipeHistory.addLast(item to "watched")
         _canUndoDiscoverySwipe.value = true
         _dismissedDiscoveryIds.update { it + item.id }
-        quickMarkSearchItemWatched(item)
+        quickMarkSearchItemWatched(item)?.let { job ->
+            pendingDiscoveryJobs[item.id] = job
+            job.invokeOnCompletion { pendingDiscoveryJobs.remove(item.id, job) }
+        }
     }
 
     fun undoLastDiscoverySwipe() {
@@ -2740,14 +2748,31 @@ class WatchTimeViewModel(
         val (item, action) = last
 
         _dismissedDiscoveryIds.update { it - item.id }
-        if (action == "left") {
-            syncManager.unexcludeFromRecommendations(item.id)
-        } else if (action == "right") {
-            viewModelScope.launch(Dispatchers.IO) {
-                val existing = mediaDao.getMediaByIdDirect(item.id)
-                val hasRecords = watchDao.getRecordsForMediaDirect(item.id).isNotEmpty()
-                if (existing != null && existing.inLibrary && !hasRecords) {
-                    mediaDao.updateMedia(existing.copy(inLibrary = false))
+        when (action) {
+            "left" -> {
+                syncManager.unexcludeFromRecommendations(item.id)
+            }
+            "right" -> {
+                pendingDiscoveryJobs.remove(item.id)?.cancel()
+                viewModelScope.launch(Dispatchers.IO) {
+                    val existing = mediaDao.getMediaByIdDirect(item.id)
+                    val hasRecords = watchDao.getRecordsForMediaDirect(item.id).isNotEmpty()
+                    if (existing != null && existing.inLibrary && !hasRecords) {
+                        mediaDao.updateMedia(existing.copy(inLibrary = false))
+                    }
+                }
+            }
+            "watched" -> {
+                // Anuluj ewentualny zapis w toku, usuń dodane rekordy obejrzenia i zdejmij z biblioteki,
+                // aby karta natychmiast wróciła na sam wierzch talii
+                pendingDiscoveryJobs.remove(item.id)?.cancel()
+                viewModelScope.launch(Dispatchers.IO) {
+                    watchDao.deleteAllRecordsForMedia(item.id)
+                    val existing = mediaDao.getMediaByIdDirect(item.id)
+                    if (existing != null && existing.inLibrary) {
+                        mediaDao.updateMedia(existing.copy(inLibrary = false))
+                    }
+                    scheduleAutoSync()
                 }
             }
         }
