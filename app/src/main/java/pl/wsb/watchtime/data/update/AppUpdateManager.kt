@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.google.gson.Gson
 import com.google.gson.annotations.SerializedName
+import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -21,6 +22,8 @@ data class GitHubReleaseDto(
     @SerializedName("tag_name") val tagName: String? = null,
     val name: String? = null,
     val body: String? = null,
+    val draft: Boolean = false,
+    val prerelease: Boolean = false,
     @SerializedName("html_url") val htmlUrl: String? = null,
     val assets: List<GitHubAssetDto>? = emptyList()
 )
@@ -55,8 +58,8 @@ sealed class UpdateUiState {
  */
 object AppUpdateManager {
 
-    private const val LATEST_RELEASE_URL =
-        "https://api.github.com/repos/NickyMB/WatchTime/releases/latest"
+    private const val ALL_RELEASES_URL =
+        "https://api.github.com/repos/NickyMB/WatchTime/releases?per_page=30"
 
     private val gson = Gson()
     private val httpClient = OkHttpClient.Builder()
@@ -68,7 +71,7 @@ object AppUpdateManager {
     suspend fun checkForUpdate(): Result<AvailableUpdate?> = withContext(Dispatchers.IO) {
         try {
             val request = Request.Builder()
-                .url(LATEST_RELEASE_URL)
+                .url(ALL_RELEASES_URL)
                 .header("Accept", "application/vnd.github+json")
                 .header("User-Agent", "WatchTime-Android/${BuildConfig.VERSION_NAME}")
                 .build()
@@ -78,38 +81,89 @@ object AppUpdateManager {
                     return@withContext Result.failure(IllegalStateException("HTTP ${response.code}"))
                 }
                 val bodyStr = response.body?.string().orEmpty()
-                val dto = gson.fromJson(bodyStr, GitHubReleaseDto::class.java)
-                    ?: return@withContext Result.success(null)
-
-                val remoteTag = dto.tagName?.trim().orEmpty()
-                if (remoteTag.isBlank()) return@withContext Result.success(null)
+                val listType = object : TypeToken<List<GitHubReleaseDto>>() {}.type
+                val releases: List<GitHubReleaseDto> = gson.fromJson(bodyStr, listType) ?: emptyList()
 
                 val currentVersion = BuildConfig.VERSION_NAME
-                if (!isNewerVersion(remoteTag, currentVersion)) {
+                val newerReleases = releases
+                    .filter { !it.draft && !it.prerelease && !it.tagName.isNullOrBlank() }
+                    .filter { isNewerVersion(it.tagName!!, currentVersion) }
+                    .sortedWith { a, b -> compareVersions(b.tagName!!, a.tagName!!) }
+
+                if (newerReleases.isEmpty()) {
                     return@withContext Result.success(null)
                 }
 
-                val assets = dto.assets.orEmpty()
+                // Najnowsze wydanie, które ma już zbudowany plik APK
+                val latestWithApk = newerReleases.firstOrNull { rel ->
+                    rel.assets.orEmpty().any { it.name?.endsWith(".apk", ignoreCase = true) == true }
+                } ?: return@withContext Result.success(null)
+
+                val remoteTag = latestWithApk.tagName!!.trim()
+                val assets = latestWithApk.assets.orEmpty()
                 val apkAsset = assets.firstOrNull { it.name.equals("WatchTime.apk", ignoreCase = true) }
                     ?: assets.firstOrNull { it.name?.endsWith(".apk", ignoreCase = true) == true }
-
                 val downloadUrl = apkAsset?.downloadUrl
                     ?: return@withContext Result.success(null)
+
+                // Złóż pełny changelog ze WSZYSTKICH pośrednich wersji (np. od 1.2.2 do 1.2.9)
+                val includedReleases = newerReleases.filter { rel ->
+                    compareVersions(rel.tagName!!, remoteTag) <= 0
+                }
+                val combinedNotes = buildString {
+                    includedReleases.forEachIndexed { idx, rel ->
+                        val tag = rel.tagName?.trim().orEmpty()
+                        if (idx > 0) append("\n\n")
+                        append("━━━ $tag ━━━\n")
+                        val cleanedBody = cleanReleaseNotes(rel.body)
+                        append(cleanedBody.ifBlank { "Nowa wersja WatchTime ($tag)." })
+                    }
+                }
 
                 Result.success(
                     AvailableUpdate(
                         latestVersion = remoteTag.removePrefix("v").removePrefix("V"),
                         currentVersion = currentVersion,
-                        releaseNotes = dto.body?.takeIf { it.isNotBlank() }
-                            ?: "Dostępna jest nowa wersja aplikacji WatchTime ($remoteTag).",
+                        releaseNotes = combinedNotes,
                         apkDownloadUrl = downloadUrl,
-                        releasePageUrl = dto.htmlUrl ?: "https://github.com/NickyMB/WatchTime/releases/latest"
+                        releasePageUrl = latestWithApk.htmlUrl
+                            ?: "https://github.com/NickyMB/WatchTime/releases/latest"
                     )
                 )
             }
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    private fun cleanReleaseNotes(raw: String?): String {
+        if (raw.isNullOrBlank()) return ""
+        return raw.lines()
+            .filterNot { line ->
+                val t = line.trim()
+                t.startsWith("## What's Changed", ignoreCase = true) ||
+                    t.startsWith("**Full Changelog**", ignoreCase = true)
+            }
+            .joinToString("\n") { line ->
+                line.trim()
+                    .replace(Regex("\\s+by\\s+@\\S+\\s+in\\s+https://\\S+"), "")
+                    .replace(Regex("^\\*\\s+"), "• ")
+            }
+            .trim()
+    }
+
+    internal fun compareVersions(vA: String, vB: String): Int {
+        val aParts = vA.trim().removePrefix("v").removePrefix("V")
+            .split(".").map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
+        val bParts = vB.trim().removePrefix("v").removePrefix("V")
+            .split(".").map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
+        val maxLen = maxOf(aParts.size, bParts.size)
+        for (i in 0 until maxLen) {
+            val a = aParts.getOrElse(i) { 0 }
+            val b = bParts.getOrElse(i) { 0 }
+            if (a != b) return a.compareTo(b)
+        }
+        return 0
     }
 
     suspend fun downloadApk(

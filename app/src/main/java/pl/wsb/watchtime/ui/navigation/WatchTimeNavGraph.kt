@@ -4,12 +4,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.launch
+import pl.wsb.watchtime.BuildConfig
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -85,10 +89,33 @@ fun WatchTimeNavGraph(
                     textContentColor = Color(0xFFD5D2DF),
                     title = { Text("Nowa wersja WatchTime v${st.update.latestVersion}", fontWeight = FontWeight.Bold) },
                     text = {
-                        Column {
-                            Text("Zainstalowana wersja: v${st.update.currentVersion}")
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(st.update.releaseNotes, fontSize = 13.sp, maxLines = 8, overflow = TextOverflow.Ellipsis)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 320.dp)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            Text(
+                                text = "Zainstalowana: v${st.update.currentVersion} → Nowa: v${st.update.latestVersion}",
+                                color = PurpleAccent,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp
+                            )
+                            if (BuildConfig.DEBUG) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "Uwaga: masz wersję debug. Jeśli instalator pokaże „App not installed”, zapisz kopię w Ustawieniach, odinstaluj wersję debug i zainstaluj APK z GitHuba (jednorazowo).",
+                                    color = Color(0xFFFFB74D),
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = st.update.releaseNotes,
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp
+                            )
                         }
                     },
                     confirmButton = {
