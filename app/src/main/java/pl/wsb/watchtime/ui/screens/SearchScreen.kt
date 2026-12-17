@@ -19,12 +19,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,6 +79,9 @@ fun SearchScreen(
     val searchMode by viewModel.searchMode.collectAsState() // 0 = Tytuł, 1 = Kategoria, 2 = Studio
     val searchResults by viewModel.searchResults.collectAsState()
     val isSearching by viewModel.isSearching.collectAsState()
+    val isLoadingMoreSearch by viewModel.isLoadingMoreSearch.collectAsState()
+    val hasMoreSearchPages by viewModel.hasMoreSearchPages.collectAsState()
+    val watchedMediaIds by viewModel.watchedMediaIds.collectAsState()
     val trendingItems by viewModel.trendingItems.collectAsState()
     val recommendations by viewModel.recommendations.collectAsState()
     val libraryMedia by viewModel.libraryMedia.collectAsState()
@@ -112,6 +118,21 @@ fun SearchScreen(
             TmdbCompany(3268L, "HBO"),
             TmdbCompany(213L, "Netflix")
         )
+    }
+
+    // Automatyczne ładowanie kolejnych wyników przy zjechaniu na dół listy wyszukiwania
+    LaunchedEffect(listState, searchResults.size, hasMoreSearchPages) {
+        if (searchResults.isEmpty() || !hasMoreSearchPages) return@LaunchedEffect
+        snapshotFlow {
+            val layoutInfo = listState.layoutInfo
+            val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val totalItems = layoutInfo.totalItemsCount
+            totalItems > 0 && lastVisible >= totalItems - 3
+        }.collect { nearBottom ->
+            if (nearBottom) {
+                viewModel.loadMoreSearchResults()
+            }
+        }
     }
 
     LazyColumn(
@@ -286,8 +307,51 @@ fun SearchScreen(
             items(searchResults, key = { "res_${it.id}_${it.effectiveMediaType}" }) { item ->
                 SearchResultCard(
                     item = item,
-                    onClick = { onNavigateToMedia(item.id, item.effectiveMediaType) }
+                    isWatched = item.id in watchedMediaIds,
+                    onClick = { onNavigateToMedia(item.id, item.effectiveMediaType) },
+                    onQuickWatched = { viewModel.quickMarkSearchItemWatched(item) }
                 )
+            }
+            if (isLoadingMoreSearch || hasMoreSearchPages) {
+                item(key = "search_load_more_footer") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isLoadingMoreSearch) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    color = PurpleAccent,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Ładowanie kolejnych filmów i seriali...",
+                                    color = Color(0xFFB5B2C2),
+                                    fontSize = 13.sp
+                                )
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { viewModel.loadMoreSearchResults() },
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, PurpleAccent.copy(alpha = 0.5f))
+                            ) {
+                                Text(
+                                    text = "Załaduj kolejne wyniki",
+                                    color = PurpleAccent,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp
+                                )
+                            }
+                        }
+                    }
+                }
             }
         } else if (searchMode == 0 && searchQuery.isBlank()) {
             // Widok proponowanych w stylu Tindera (Swipe Left = Pomiń, Swipe Right = Dodaj do biblioteki)
@@ -460,7 +524,9 @@ fun SearchScreen(
 @Composable
 private fun SearchResultCard(
     item: TmdbSearchResult,
-    onClick: () -> Unit
+    isWatched: Boolean = false,
+    onClick: () -> Unit,
+    onQuickWatched: () -> Unit = {}
 ) {
     Card(
         modifier = Modifier
@@ -483,21 +549,21 @@ private fun SearchResultCard(
                     .background(Color(0xFF2C2938)),
                 contentScale = ContentScale.Crop
             )
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.displayTitle,
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    maxLines = 1,
+                    fontSize = 15.sp,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = if (item.effectiveMediaType == "tv") "Serial" else "Film",
                     color = PurpleAccent,
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(modifier = Modifier.height(4.dp))
@@ -512,17 +578,46 @@ private fun SearchResultCard(
                     Text(
                         text = String.format(java.util.Locale.US, "%.1f", item.voteAverage ?: 0.0),
                         color = Color.LightGray,
-                        fontSize = 13.sp
+                        fontSize = 12.sp
                     )
                     if (item.effectiveDate.length >= 4) {
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = item.effectiveDate.take(4),
                             color = Color.Gray,
-                            fontSize = 13.sp
+                            fontSize = 12.sp
                         )
                     }
                 }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            // Szybki przycisk „Obejrzane” bez konieczności wchodzenia w kartę filmu/serialu
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        if (isWatched) SuccessGreen.copy(alpha = 0.18f)
+                        else Color(0xFF2F2B3E)
+                    )
+                    .clickable { onQuickWatched() }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(
+                    imageVector = if (isWatched) Icons.Default.CheckCircle else Icons.Default.Visibility,
+                    contentDescription = "Obejrzane",
+                    tint = if (isWatched) SuccessGreen else PurpleAccent,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = if (isWatched) "Obejrzane" else "Obejrzyj",
+                    color = if (isWatched) SuccessGreen else Color(0xFFD5D2DF),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
         }
     }

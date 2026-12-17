@@ -182,6 +182,19 @@ class WatchTimeViewModel(
     private val _isSearching = MutableStateFlow(false)
     val isSearching: StateFlow<Boolean> = _isSearching.asStateFlow()
 
+    private val _isLoadingMoreSearch = MutableStateFlow(false)
+    val isLoadingMoreSearch: StateFlow<Boolean> = _isLoadingMoreSearch.asStateFlow()
+
+    private val _hasMoreSearchPages = MutableStateFlow(false)
+    val hasMoreSearchPages: StateFlow<Boolean> = _hasMoreSearchPages.asStateFlow()
+
+    private var currentSearchPage = 1
+
+    // Zbiór ID filmów i seriali, które użytkownik już obejrzał (do szybkiego podglądu na liście wyszukiwania)
+    val watchedMediaIds: StateFlow<Set<Long>> = recentRecords
+        .map { list -> list.map { it.mediaId }.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
+
     private val _availableGenres = MutableStateFlow<List<TmdbGenre>>(emptyList())
     val availableGenres: StateFlow<List<TmdbGenre>> = _availableGenres.asStateFlow()
 
@@ -551,9 +564,13 @@ class WatchTimeViewModel(
                     if (i < tvRes.size) merged.add(tvRes[i])
                     if (i < movieRes.size) merged.add(movieRes[i])
                 }
-                _searchResults.value = merged.distinctBy { "${it.effectiveMediaType}_${it.id}" }
+                val deduped = merged.distinctBy { "${it.effectiveMediaType}_${it.id}" }
+                currentSearchPage = 1
+                _hasMoreSearchPages.value = deduped.isNotEmpty()
+                _searchResults.value = deduped
             } catch (_: Exception) {
                 _searchResults.value = emptyList()
+                _hasMoreSearchPages.value = false
             } finally {
                 _isSearching.value = false
             }
@@ -581,9 +598,13 @@ class WatchTimeViewModel(
                     if (i < tv.size) merged.add(tv[i])
                     if (i < movies.size) merged.add(movies[i])
                 }
-                _searchResults.value = merged.distinctBy { "${it.effectiveMediaType}_${it.id}" }
+                val deduped = merged.distinctBy { "${it.effectiveMediaType}_${it.id}" }
+                currentSearchPage = 1
+                _hasMoreSearchPages.value = deduped.isNotEmpty()
+                _searchResults.value = deduped
             } catch (_: Exception) {
                 _searchResults.value = emptyList()
+                _hasMoreSearchPages.value = false
             } finally {
                 _isSearching.value = false
             }
@@ -620,13 +641,18 @@ class WatchTimeViewModel(
                                 if (i < tv.size) merged.add(tv[i])
                                 if (i < movies.size) merged.add(movies[i])
                             }
-                            _searchResults.value = merged.distinctBy { "${it.effectiveMediaType}_${it.id}" }
+                            val deduped = merged.distinctBy { "${it.effectiveMediaType}_${it.id}" }
+                            currentSearchPage = 1
+                            _hasMoreSearchPages.value = deduped.isNotEmpty()
+                            _searchResults.value = deduped
                         } else {
                             _searchResults.value = emptyList()
+                            _hasMoreSearchPages.value = false
                         }
                     } catch (_: Exception) {
                         _studioSuggestions.value = emptyList()
                         _searchResults.value = emptyList()
+                        _hasMoreSearchPages.value = false
                     } finally {
                         _isSearching.value = false
                     }
@@ -634,6 +660,7 @@ class WatchTimeViewModel(
             } else {
                 _studioSuggestions.value = emptyList()
                 _searchResults.value = emptyList()
+                _hasMoreSearchPages.value = false
                 _isSearching.value = false
             }
             return
@@ -642,6 +669,8 @@ class WatchTimeViewModel(
         if (trimmed.length >= 2) {
             val cacheKey = trimmed.lowercase()
             searchCache[cacheKey]?.let { cached ->
+                currentSearchPage = 1
+                _hasMoreSearchPages.value = cached.size >= 10
                 _searchResults.value = cached
                 _isSearching.value = false
                 return
@@ -650,21 +679,216 @@ class WatchTimeViewModel(
                 delay(100)
                 _isSearching.value = true
                 try {
-                    val response = tmdbApi.searchMulti(trimmed)
+                    val response = tmdbApi.searchMulti(trimmed, page = 1)
                     val filtered = response.results.filter {
                         it.mediaType == "movie" || it.mediaType == "tv"
                     }
                     searchCache[cacheKey] = filtered
+                    currentSearchPage = 1
+                    _hasMoreSearchPages.value = response.page < response.totalPages
                     _searchResults.value = filtered
                 } catch (_: Exception) {
                     _searchResults.value = emptyList()
+                    _hasMoreSearchPages.value = false
                 } finally {
                     _isSearching.value = false
                 }
             }
         } else {
             _searchResults.value = emptyList()
+            _hasMoreSearchPages.value = false
             _isSearching.value = false
+        }
+    }
+
+    /**
+     * Ładuje kolejną stronę wyników wyszukiwania (infinite scroll / pociągnięcie w górę na dole listy).
+     */
+    fun loadMoreSearchResults() {
+        if (_isLoadingMoreSearch.value || _isSearching.value || !_hasMoreSearchPages.value) return
+        val nextPage = currentSearchPage + 1
+        val mode = _searchMode.value
+
+        viewModelScope.launch(Dispatchers.IO) {
+            _isLoadingMoreSearch.value = true
+            try {
+                val newItems: List<TmdbSearchResult>
+                var moreAvailable = false
+
+                when (mode) {
+                    0 -> {
+                        val trimmed = _searchQuery.value.trim()
+                        if (trimmed.length < 2) {
+                            _hasMoreSearchPages.value = false
+                            return@launch
+                        }
+                        val resp = tmdbApi.searchMulti(trimmed, page = nextPage)
+                        newItems = resp.results.filter { it.mediaType == "movie" || it.mediaType == "tv" }
+                        moreAvailable = resp.page < resp.totalPages && newItems.isNotEmpty()
+                    }
+                    1 -> {
+                        val genre = _selectedGenre.value ?: run {
+                            _hasMoreSearchPages.value = false
+                            return@launch
+                        }
+                        val tvResp = try {
+                            tmdbApi.discoverTvByGenres(genre.id.toString(), page = nextPage)
+                        } catch (_: Exception) { null }
+                        val movieResp = try {
+                            tmdbApi.discoverMoviesByGenres(genre.id.toString(), page = nextPage)
+                        } catch (_: Exception) { null }
+                        val tvRes = tvResp?.results.orEmpty().map { it.copy(mediaType = "tv") }
+                        val movieRes = movieResp?.results.orEmpty().map { it.copy(mediaType = "movie") }
+                        val merged = mutableListOf<TmdbSearchResult>()
+                        val maxSize = maxOf(tvRes.size, movieRes.size)
+                        for (i in 0 until maxSize) {
+                            if (i < tvRes.size) merged.add(tvRes[i])
+                            if (i < movieRes.size) merged.add(movieRes[i])
+                        }
+                        newItems = merged
+                        moreAvailable = (tvResp != null && tvResp.page < tvResp.totalPages) ||
+                            (movieResp != null && movieResp.page < movieResp.totalPages)
+                    }
+                    2 -> {
+                        val studio = _selectedStudio.value ?: run {
+                            _hasMoreSearchPages.value = false
+                            return@launch
+                        }
+                        val tvResp = try {
+                            tmdbApi.discoverTvByCompany(studio.id, page = nextPage)
+                        } catch (_: Exception) { null }
+                        val movieResp = try {
+                            tmdbApi.discoverMoviesByCompany(studio.id, page = nextPage)
+                        } catch (_: Exception) { null }
+                        val tvRes = tvResp?.results.orEmpty().map { it.copy(mediaType = "tv") }
+                        val movieRes = movieResp?.results.orEmpty().map { it.copy(mediaType = "movie") }
+                        val merged = mutableListOf<TmdbSearchResult>()
+                        val maxSize = maxOf(tvRes.size, movieRes.size)
+                        for (i in 0 until maxSize) {
+                            if (i < tvRes.size) merged.add(tvRes[i])
+                            if (i < movieRes.size) merged.add(movieRes[i])
+                        }
+                        newItems = merged
+                        moreAvailable = (tvResp != null && tvResp.page < tvResp.totalPages) ||
+                            (movieResp != null && movieResp.page < movieResp.totalPages)
+                    }
+                    else -> {
+                        newItems = emptyList()
+                    }
+                }
+
+                if (newItems.isNotEmpty()) {
+                    currentSearchPage = nextPage
+                    _searchResults.update { existing ->
+                        (existing + newItems).distinctBy { "${it.effectiveMediaType}_${it.id}" }
+                    }
+                }
+                _hasMoreSearchPages.value = moreAvailable && newItems.isNotEmpty()
+            } catch (_: Exception) {
+                _hasMoreSearchPages.value = false
+            } finally {
+                _isLoadingMoreSearch.value = false
+            }
+        }
+    }
+
+    /**
+     * Szybkie oznaczenie filmu lub serialu jako obejrzanego bezpośrednio z listy wyszukiwania (bez wchodzenia w kartę).
+     */
+    fun quickMarkSearchItemWatched(item: TmdbSearchResult) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val isMovie = item.effectiveMediaType == "movie"
+                var entity = mediaDao.getMediaByIdDirect(item.id)
+                if (entity == null) {
+                    entity = try {
+                        if (isMovie) {
+                            val d = tmdbApi.getMovieDetails(item.id)
+                            MediaEntity(
+                                id = d.id,
+                                title = d.title,
+                                mediaType = "movie",
+                                posterPath = d.posterPath ?: item.posterPath,
+                                backdropPath = d.backdropPath ?: item.backdropPath,
+                                overview = d.overview ?: item.overview.orEmpty(),
+                                releaseDate = d.releaseDate ?: item.effectiveDate,
+                                runtimeMinutes = d.runtime ?: 120,
+                                numberOfSeasons = 0,
+                                numberOfEpisodes = 0,
+                                genres = d.genres?.joinToString { it.name }.orEmpty(),
+                                voteAverage = d.voteAverage ?: (item.voteAverage ?: 0.0),
+                                inLibrary = true
+                            )
+                        } else {
+                            val d = tmdbApi.getTvDetails(item.id)
+                            MediaEntity(
+                                id = d.id,
+                                title = d.name,
+                                mediaType = "tv",
+                                posterPath = d.posterPath ?: item.posterPath,
+                                backdropPath = d.backdropPath ?: item.backdropPath,
+                                overview = d.overview ?: item.overview.orEmpty(),
+                                releaseDate = d.firstAirDate ?: item.effectiveDate,
+                                runtimeMinutes = d.episodeRunTime?.firstOrNull() ?: 45,
+                                numberOfSeasons = d.numberOfSeasons ?: 1,
+                                numberOfEpisodes = d.numberOfEpisodes ?: 10,
+                                genres = d.genres?.joinToString { it.name }.orEmpty(),
+                                voteAverage = d.voteAverage ?: (item.voteAverage ?: 0.0),
+                                inLibrary = true
+                            )
+                        }
+                    } catch (_: Exception) {
+                        MediaEntity(
+                            id = item.id,
+                            title = item.displayTitle,
+                            mediaType = item.effectiveMediaType,
+                            posterPath = item.posterPath,
+                            backdropPath = item.backdropPath,
+                            overview = item.overview.orEmpty(),
+                            releaseDate = item.effectiveDate,
+                            runtimeMinutes = if (isMovie) 120 else 45,
+                            numberOfSeasons = if (isMovie) 0 else 1,
+                            numberOfEpisodes = if (isMovie) 0 else 10,
+                            genres = "",
+                            voteAverage = item.voteAverage ?: 0.0,
+                            inLibrary = true
+                        )
+                    }
+                    mediaDao.insertMedia(entity)
+                } else if (!entity.inLibrary) {
+                    entity = entity.copy(inLibrary = true)
+                    mediaDao.updateMedia(entity)
+                }
+
+                if (isMovie) {
+                    watchDao.insertRecord(
+                        WatchRecordEntity(
+                            mediaId = entity.id,
+                            seasonNumber = 0,
+                            episodeNumber = 0,
+                            durationMinutes = entity.runtimeMinutes.coerceAtLeast(1),
+                            watchedAt = System.currentTimeMillis()
+                        )
+                    )
+                    _statusMessage.value = "Oznaczono film jako obejrzany: ${entity.title} (+${entity.runtimeMinutes} min)"
+                } else {
+                    val totalSeasons = entity.numberOfSeasons.coerceAtLeast(1)
+                    for (seasonNum in 1..totalSeasons) {
+                        markSeasonWatchedUseCase.markSeasonAsWatched(
+                            mediaId = entity.id,
+                            seasonNumber = seasonNum,
+                            fallbackDurationMinutes = entity.runtimeMinutes.coerceAtLeast(20)
+                        )
+                    }
+                    _statusMessage.value = "Oznaczono cały serial jako obejrzany: ${entity.title}"
+                }
+
+                scheduleAutoSync()
+                loadRecommendations()
+                loadCalendarUpcoming()
+            } catch (_: Exception) {
+                _statusMessage.value = "Nie udało się oznaczyć jako obejrzane."
+            }
         }
     }
 
@@ -2000,5 +2224,28 @@ class WatchTimeViewModel(
     fun disconnectFacebookAccount() {
         syncManager.disconnectFacebook()
         _statusMessage.value = "Odłączono Facebooka."
+    }
+
+    /**
+     * Przełącza status „Wstrzymano oglądanie” dla serialu – wstrzymane seriale znikają ze strony głównej
+     * i trafiają do osobnego filtra „Wstrzymane”.
+     */
+    fun toggleMediaPaused() {
+        val current = _selectedMediaState.value.mediaEntity ?: return
+        val newPaused = !current.isPaused
+        val updated = current.copy(
+            isPaused = newPaused,
+            inLibrary = if (newPaused) true else current.inLibrary
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            mediaDao.updateMedia(updated)
+            _selectedMediaState.update { it.copy(mediaEntity = updated) }
+            scheduleAutoSync()
+            _statusMessage.value = if (newPaused) {
+                "Wstrzymano oglądanie: ${updated.title} (ukryto ze strony głównej)"
+            } else {
+                "Wznowiono oglądanie: ${updated.title}"
+            }
+        }
     }
 }

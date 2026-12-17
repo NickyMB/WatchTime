@@ -19,5 +19,6 @@ data class MediaEntity(
     val genres: String = "",
     val voteAverage: Double = 0.0,
     val inLibrary: Boolean = true,
-    val isFavorite: Boolean = false
+    val isFavorite: Boolean = false,
+    val isPaused: Boolean = false
 )

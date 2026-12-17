@@ -204,6 +204,36 @@ fun MediaDetailsScreen(
                     )
                 }
 
+                // Opcja „Wstrzymano oglądanie” dla seriali – ukrywa serial ze strony głównej
+                if (!state.isMovie) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    val amberColor = Color(0xFFFFB74D)
+                    OutlinedButton(
+                        onClick = { viewModel.toggleMediaPaused() },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = if (media.isPaused) amberColor.copy(alpha = 0.16f) else Color.Transparent,
+                            contentColor = if (media.isPaused) amberColor else Color(0xFFD5D2DF)
+                        )
+                    ) {
+                        Icon(
+                            imageVector = if (media.isPaused) Icons.Default.PlayArrow else Icons.Default.PauseCircleOutline,
+                            contentDescription = null,
+                            tint = if (media.isPaused) amberColor else Color(0xFFB5B2C2)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (media.isPaused) {
+                                "Wstrzymano oglądanie • Kliknij, aby wznowić"
+                            } else {
+                                "Wstrzymaj oglądanie (ukryj ze strony głównej)"
+                            },
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(14.dp))
 
                 Text(

@@ -52,13 +52,14 @@ fun HomeScreen(
             if (selectedTab == 0) it.media.mediaType == "tv" else it.media.mediaType == "movie"
         }
         when (selectedFilter) {
-            1 -> typeFiltered.filter { it.progressFraction >= 1.0f }
+            1 -> typeFiltered.filter { !it.media.isPaused && it.progressFraction >= 1.0f }
             2 -> if (selectedTab == 0) {
-                typeFiltered.filter { it.progressFraction in 0.001f..0.999f }
+                typeFiltered.filter { !it.media.isPaused && it.progressFraction in 0.001f..0.999f }
             } else {
-                typeFiltered.filter { it.progressFraction < 1.0f }
+                typeFiltered.filter { !it.media.isPaused && it.progressFraction < 1.0f }
             }
-            else -> typeFiltered
+            3 -> typeFiltered.filter { it.media.isPaused }
+            else -> typeFiltered.filter { !it.media.isPaused }
         }
     }
 
@@ -151,29 +152,43 @@ fun HomeScreen(
             }
         }
 
-        // Pigułki filtrów (W trakcie, Wszystkie, Zakończone)
+        // Pigułki filtrów (W trakcie, Wszystkie, Zakończone, Wstrzymane)
         item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                FilterChipCustom(
-                    label = stringResource(R.string.filter_in_progress),
-                    isSelected = selectedFilter == 2,
-                    onClick = { selectedFilter = 2 }
-                )
-                FilterChipCustom(
-                    label = stringResource(R.string.filter_all),
-                    isSelected = selectedFilter == 0,
-                    onClick = { selectedFilter = 0 }
-                )
-                FilterChipCustom(
-                    label = stringResource(R.string.filter_completed),
-                    isSelected = selectedFilter == 1,
-                    onClick = { selectedFilter = 1 }
-                )
+                item {
+                    FilterChipCustom(
+                        label = stringResource(R.string.filter_in_progress),
+                        isSelected = selectedFilter == 2,
+                        onClick = { selectedFilter = 2 }
+                    )
+                }
+                item {
+                    FilterChipCustom(
+                        label = stringResource(R.string.filter_all),
+                        isSelected = selectedFilter == 0,
+                        onClick = { selectedFilter = 0 }
+                    )
+                }
+                item {
+                    FilterChipCustom(
+                        label = stringResource(R.string.filter_completed),
+                        isSelected = selectedFilter == 1,
+                        onClick = { selectedFilter = 1 }
+                    )
+                }
+                if (selectedTab == 0) {
+                    item {
+                        FilterChipCustom(
+                            label = "Wstrzymane",
+                            isSelected = selectedFilter == 3,
+                            onClick = { selectedFilter = 3 }
+                        )
+                    }
+                }
             }
         }
 

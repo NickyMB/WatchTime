@@ -15,7 +15,7 @@ import pl.wsb.watchtime.data.local.entity.WatchRecordEntity
 
 @Database(
     entities = [MediaEntity::class, WatchRecordEntity::class, CommentEntity::class],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -82,6 +82,22 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val cursor = db.query("PRAGMA table_info(media_items)")
+                val existingCols = mutableSetOf<String>()
+                cursor.use {
+                    val nameIdx = it.getColumnIndex("name")
+                    while (it.moveToNext()) {
+                        if (nameIdx >= 0) existingCols.add(it.getString(nameIdx))
+                    }
+                }
+                if ("isPaused" !in existingCols) {
+                    db.execSQL("ALTER TABLE media_items ADD COLUMN isPaused INTEGER NOT NULL DEFAULT 0")
+                }
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -94,7 +110,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_3_4,
                         MIGRATION_4_5,
                         MIGRATION_5_6,
-                        MIGRATION_6_7
+                        MIGRATION_6_7,
+                        MIGRATION_7_8
                     )
                     .build()
                 INSTANCE = instance
