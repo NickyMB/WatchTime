@@ -874,7 +874,7 @@ private fun TinderSwipeDeck(
                 )
             }
 
-            Button(
+            OutlinedButton(
                 onClick = {
                     scope.launch {
                         offsetX.animateTo(1100f, tween(220))
@@ -882,20 +882,21 @@ private fun TinderSwipeDeck(
                     }
                 },
                 shape = RoundedCornerShape(24.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF28223D),
-                    contentColor = Color(0xFF4DD0E1)
+                border = BorderStroke(1.dp, Color(0xFF4C4660)),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = Color(0xFF1F1D28),
+                    contentColor = Color.White
                 ),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.CheckCircle,
-                    contentDescription = "Obejrzane",
-                    tint = Color(0xFF4DD0E1),
-                    modifier = Modifier.size(17.dp)
+                    imageVector = Icons.Default.Visibility,
+                    contentDescription = "Już widziałem",
+                    tint = Color(0xFFD5D2DF),
+                    modifier = Modifier.size(16.dp)
                 )
-                Spacer(modifier = Modifier.width(5.dp))
-                Text("Obejrzane", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Już widziałem", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
             }
 
             FilledIconButton(
