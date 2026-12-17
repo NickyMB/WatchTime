@@ -21,6 +21,7 @@ sealed class Screen(val route: String, val title: String, val icon: ImageVector)
     object Profile : Screen("settings", "Ustawienia", Icons.Default.Settings)
 
     companion object {
-        val bottomNavItems = listOf(Home, Search, Upcoming, Stats, Settings)
+        val bottomNavItems: List<Screen>
+            get() = listOf(Home, Search, Upcoming, Stats, Settings)
     }
 }

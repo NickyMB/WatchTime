@@ -1,5 +1,6 @@
 package pl.wsb.watchtime.data.sync
 
+import android.app.backup.BackupManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
@@ -76,7 +77,7 @@ class GoogleSyncManager(
     )
     val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
 
-    private val _autoSyncEnabled = MutableStateFlow(prefs.getBoolean("auto_sync_enabled", true))
+    private val _autoSyncEnabled = MutableStateFlow(true)
     val autoSyncEnabled: StateFlow<Boolean> = _autoSyncEnabled.asStateFlow()
 
     private val _systemCalendarEnabled = MutableStateFlow(prefs.getBoolean("system_calendar_enabled", false))
@@ -337,6 +338,7 @@ class GoogleSyncManager(
             // Zapis w pliku objętym Android Auto Backup (automatyczna synchronizacja Google Drive AppData)
             val backupFile = File(context.filesDir, "watchtime_auto_sync.json")
             backupFile.writeText(jsonPayload, Charsets.UTF_8)
+            runCatching { BackupManager(context).dataChanged() }
 
             prefs.edit()
                 .putString("last_cloud_backup_json", jsonPayload)

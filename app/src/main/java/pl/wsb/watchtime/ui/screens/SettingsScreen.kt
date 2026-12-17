@@ -495,8 +495,8 @@ fun SettingsScreen(
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = if (autoSyncEnabled) "Aktywna" else "Wyłączona",
-                                color = if (autoSyncEnabled) SuccessGreen else Color.Gray,
+                                text = "Zawsze aktywna",
+                                color = SuccessGreen,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -508,41 +508,13 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Text(
-                        text = "Baza filmów i seriali TMDB oraz Twój postęp oglądania synchronizują się w pełni automatycznie w tle — nie musisz podawać żadnych kluczy API.",
+                        text = "Kopia zapasowa Twoich seriali, filmów i postępu tworzy się zawsze automatycznie w tle po każdej zmianie (Android / Google Auto Backup).",
                         color = Color(0xFFB5B2C2),
                         fontSize = 14.sp,
                         lineHeight = 20.sp
                     )
 
                     Spacer(modifier = Modifier.height(14.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Synchronizuj automatycznie w tle",
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 10.dp)
-                        )
-                        Switch(
-                            checked = autoSyncEnabled,
-                            onCheckedChange = { viewModel.setAutoSyncEnabled(it) },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = PurpleAccent,
-                                uncheckedThumbColor = Color(0xFF9C98A8),
-                                uncheckedTrackColor = Color(0xFF322E40)
-                            )
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
