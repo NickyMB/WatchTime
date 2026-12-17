@@ -234,6 +234,22 @@ fun UpcomingScreen(
             contentPadding = PaddingValues(top = 14.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (groups.isEmpty()) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 64.dp, horizontal = 16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Brak nadchodzących premier. Dodaj obserwowane seriale w zakładce Szukaj.",
+                            color = Color(0xFF9C98A8),
+                            fontSize = 15.sp
+                        )
+                    }
+                }
+            }
             groups.forEach { group ->
                 item(key = "header_${group.dateIso}_${group.dateLabel}") {
                     Row(

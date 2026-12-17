@@ -71,11 +71,9 @@ Inspiracją funkcjonalną były serwisy TV Time, Letterboxd i Trakt.tv.
 
 Wybrano lokalną bazę **Room (SQLite)** zamiast wymaganego zewnętrznego backendu, ponieważ aplikacja do śledzenia seansów musi działać niezawodnie również bez zasięgu (np. w podróży). Wszystkie zapisy (obejrzane odcinki, biblioteka, komentarze, statystyki) działają w pełni offline. Po odzyskaniu dostępu do sieci aplikacja automatycznie dociąga plakaty, szczegóły odcinków, obsadę, rekomendacje i nadchodzące premiery z TMDB.
 
-## Dane testowe
+## Pierwsze uruchomienie
 
-Przy pierwszym uruchomieniu baza inicjalizuje się zestawem demonstracyjnym:
-- **4 seriale** o zróżnicowanej liczbie i długości odcinków: *The Simpsons* (23 min, 801 odc.), *Solar Opposites* (22 min, 59 odc.), *Rick and Morty* (22 min, 91 odc.), *Breaking Bad* (47 min, 62 odc.),
-- **2 filmy bez recenzji**: *Incepcja* (148 min) oraz *Interstellar* (169 min).
+Aplikacja startuje **na czysto** – bez predefiniowanych danych testowych w bibliotece (`0 min` w statystykach). Użytkownik od razu wyszukuje i dodaje własne filmy oraz seriale z bazy TMDB w zakładce **Szukaj** lub przywraca wcześniej zapisaną kopię zapasową JSON w **Ustawieniach**.
 
 ## Instrukcja uruchomienia
 

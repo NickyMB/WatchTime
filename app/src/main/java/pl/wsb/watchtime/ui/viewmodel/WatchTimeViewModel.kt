@@ -157,10 +157,7 @@ class WatchTimeViewModel(
     // Słupki oglądania w miesiącach
     val monthlyWatchBars: StateFlow<List<MonthlyWatchBar>> = recentRecords.map { records ->
         if (records.isEmpty()) {
-            listOf(
-                MonthlyWatchBar("Nov 2026", 23, "23m", 0.05f),
-                MonthlyWatchBar("Jul 2026", 6642, "6642m", 1.0f)
-            )
+            emptyList()
         } else {
             val format = SimpleDateFormat("MMM yyyy", Locale.US)
             val monthMap = linkedMapOf<String, Int>()
@@ -339,45 +336,11 @@ class WatchTimeViewModel(
 
     fun loadRecommendations() {
         viewModelScope.launch(Dispatchers.IO) {
-            val fallbackRecs = listOf(
-                TmdbSearchResult(
-                    id = 80980L,
-                    title = "Close Enough",
-                    name = "Close Enough",
-                    posterPath = "/jE34K1t3oV7vM9s4YmR4c6L5p6M.jpg",
-                    overview = "Historia pary trzydziestolatków wychowujących córkę.",
-                    mediaType = "tv",
-                    voteAverage = 7.9
-                ),
-                TmdbSearchResult(
-                    id = 89104L,
-                    title = "Bless the Harts",
-                    name = "Bless the Harts",
-                    posterPath = "/6d0jWzVvF2C1rD7H2O8qD5Jp8g9.jpg",
-                    overview = "Animowana komedia o rodzinie z Karoliny Północnej.",
-                    mediaType = "tv",
-                    voteAverage = 6.4
-                ),
-                TmdbSearchResult(
-                    id = 2122L,
-                    title = "King of the Hill",
-                    name = "King of the Hill",
-                    posterPath = "/9xM4bVp6c1V5x3V7lQ0sH5p4t2J.jpg",
-                    overview = "Przygody Hanka Hilla i jego rodziny w Teksasie.",
-                    mediaType = "tv",
-                    voteAverage = 7.7
-                )
-            )
-
             try {
                 val recs = recommendationEngine.getRecommendations()
-                if (recs.isNotEmpty()) {
-                    _recommendations.value = (recs + fallbackRecs).distinctBy { it.id }
-                } else {
-                    _recommendations.value = fallbackRecs
-                }
+                _recommendations.value = recs.distinctBy { it.id }
             } catch (_: Exception) {
-                _recommendations.value = fallbackRecs
+                _recommendations.value = emptyList()
             }
         }
     }
@@ -460,37 +423,7 @@ class WatchTimeViewModel(
                     }
                 _calendarGroups.value = grouped
             } else {
-                // Fallback z realnymi datami względem dzisiaj (zgodny ze zrzutem ekranu)
-                val simpsonsBackdrop = "/jIArNHIekrCSVgdMbKPAXpPY03Y.jpg"
-                val simpsonsPoster = "/zBs57sM3Q3aPTEVfK4x76HGDseC.jpg"
-                val offsets = listOf(
-                    Triple(1, "S38E9 – Jersey Score", "jutro"),
-                    Triple(8, "S38E10 – Don't Marge with T...", "za 8 dni"),
-                    Triple(15, "S38E11 – Bog", "za 15 dni"),
-                    Triple(22, "S38E12 – Springfield Nights", "za 22 dni")
-                )
-                _calendarGroups.value = offsets.map { (offsetDays, epTitle, badge) ->
-                    val cal = (todayCal.clone() as Calendar).apply {
-                        add(Calendar.DAY_OF_YEAR, offsetDays)
-                    }
-                    val iso = isoFormat.format(cal.time)
-                    UpcomingGroup(
-                        dateLabel = displayFormat.format(cal.time),
-                        badgeLabel = badge,
-                        dateIso = iso,
-                        episodes = listOf(
-                            UpcomingEpisodeCardItem(
-                                mediaId = 456L,
-                                showTitle = "The Simpsons",
-                                episodeCodeAndTitle = epTitle,
-                                timeBadge = "03:00",
-                                stillPath = simpsonsBackdrop,
-                                posterPath = simpsonsPoster,
-                                airDateIso = iso
-                            )
-                        )
-                    )
-                }
+                _calendarGroups.value = emptyList()
             }
         }
     }

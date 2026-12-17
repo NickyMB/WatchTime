@@ -114,17 +114,10 @@ Funkcja `WatchStats.formatMinutes(totalMin: Int)` przelicza sumę minut w nastę
 
 ---
 
-## 7. Dane testowe i weryfikacja
+## 7. Pierwsze uruchomienie i weryfikacja
 
-### Dane startowe (`AppDatabase`)
-- **4 seriale** o różnej liczbie i długości odcinków:
-  1. *The Simpsons* – 38 sezonów, 801 odcinków, 23 min/odc.
-  2. *Solar Opposites* – 5 sezonów, 59 odcinków, 22 min/odc.
-  3. *Rick and Morty* – 7 sezonów, 91 odcinków, 22 min/odc.
-  4. *Breaking Bad* – 5 sezonów, 62 odcinki, 47 min/odc.
-- **2 filmy bez recenzji**:
-  1. *Incepcja* – 148 min.
-  2. *Interstellar* – 169 min.
+### Stan początkowy (`AppDatabase`)
+Aplikacja uruchamia się **na czysto** – lokalna baza Room jest początkowo pusta, statystyki pokazują `0 min`, a kalendarz i lista oglądanych zapełniają się wyłącznie tytułami dodanymi przez użytkownika (wyszukanymi z TMDB lub przywróconymi z kopii JSON).
 
 ### Testy jednostkowe (`app/src/test/java/pl/wsb/watchtime/`)
 - `WatchTimeCalculationTest`:

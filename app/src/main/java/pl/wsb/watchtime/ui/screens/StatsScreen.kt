@@ -258,39 +258,54 @@ fun StatsScreen(
 
                     Spacer(modifier = Modifier.height(24.dp))
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(165.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.Bottom
-                    ) {
-                        monthlyBars.forEach { bar ->
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Bottom,
-                                modifier = Modifier.fillMaxHeight()
-                            ) {
-                                Text(
-                                    text = bar.displayValue,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = PurpleAccent
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .width(34.dp)
-                                        .height((108 * bar.normalizedHeight).coerceAtLeast(6f).dp)
-                                        .clip(RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp))
-                                        .background(PurpleAccent)
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = bar.monthLabel,
-                                    fontSize = 12.sp,
-                                    color = Color(0xFFB3B0BE)
-                                )
+                    if (monthlyBars.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(120.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Brak zapisanych seansów – wykres pojawi się po oznaczeniu pierwszego odcinka lub filmu.",
+                                fontSize = 13.sp,
+                                color = Color(0xFF9C98A8)
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(165.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            monthlyBars.forEach { bar ->
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Bottom,
+                                    modifier = Modifier.fillMaxHeight()
+                                ) {
+                                    Text(
+                                        text = bar.displayValue,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = PurpleAccent
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .width(34.dp)
+                                            .height((108 * bar.normalizedHeight).coerceAtLeast(6f).dp)
+                                            .clip(RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp))
+                                            .background(PurpleAccent)
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text = bar.monthLabel,
+                                        fontSize = 12.sp,
+                                        color = Color(0xFFB3B0BE)
+                                    )
+                                }
                             }
                         }
                     }
