@@ -253,14 +253,34 @@ class GoogleSyncManager(
         return generated
     }
 
+    companion object {
+        // Domyślny znajomy twórcy aplikacji (Mikolajbacior / WT-ZZ6J2) widoczny u każdego użytkownika
+        private const val FOUNDER_FRIEND_TOKEN =
+            "WT1:H4sIAAAAAAAA_53UW5OaMBQA4L-S4VlbLguIbyp42fWCAqvS6UOAIEGSIEao7ux_L-6tM7adsh3ezpmcfDkn5EmIC4xoNGARErrC2m37vnYvCy2B4nBPIblGZ3jPMpgGMMSsqFOccZjNMD1xdBS6SsdQdLElVJCHCYqsHB_rYscBO1EudA3jTv3IzViJPzJSR3lLYLqbcETqWt-eBBwJXdm4k9W7lkBQhKF7zq8Icl1bb56zI0eFDXlSB7-SbaX7Z5QenIE9zApXTsf-wnJ801O-pPnuisU8ezkEvCCwOlGKii5wEwSckBVhAtwCw-z4fqp32wf5PfDceqVJnfqTm9CiQJGncIGDyspwjzhTOU3NocbMKL2hORwWYA2L4ytshY8IsBg4-3MFsz0qPoEz1Ca0H7HTY32LGLN5PyXZPDS303LqzDJ6-DvtbbBgMpmANlihEtHdi5Nfm4nryp9gKk2YWrWPWZlT3Tp0ou38AY5Ue6scZHbQGjBr5LWbdgIpZwTMEIUhamzUNb0J8aKfmHEhy2hZeap_Px7mpezlmSJi6YY4hkVxBjbj9WoAafTStjHM4nY_YywCdoHpJ3xSpwkvtnk2WEjnJadsOl5UD3x90aNAW428G961VUMc8wRYGSKo3quxRJSVTqM_IvB06pKSnMVEefRsUSolV8ZkN9bmf9D0CLzULwNwchyhoj2DFMiNUaraqD9wdCrnPQj903qzXS61uVzqJjrZGunf3rD_UxhNFIchqZJHj3nOJt0_rEgI1fPItDb9yW8vxS-F0nxAhiI2YSiXIFA3pphYvc4k74UeKaV7Y4VS5bYZfx7Pv0Hfn38C3HpbLHAGAAA="
+    }
+
     private fun loadLocalFriends(): List<FriendProfileItem> {
-        val json = prefs.getString("local_friends_json", null) ?: return emptyList()
-        return try {
-            val type = object : TypeToken<List<FriendProfileItem>>() {}.type
-            gson.fromJson<List<FriendProfileItem>>(json, type) ?: emptyList()
-        } catch (_: Exception) {
+        val json = prefs.getString("local_friends_json", null)
+        val saved = if (!json.isNullOrBlank()) {
+            try {
+                val type = object : TypeToken<List<FriendProfileItem>>() {}.type
+                gson.fromJson<List<FriendProfileItem>>(json, type) ?: emptyList()
+            } catch (_: Exception) {
+                emptyList()
+            }
+        } else {
             emptyList()
         }
+
+        // Każdy użytkownik zawsze ma w znajomych twórcę aplikacji (pomijając urządzenie samego twórcy)
+        val founder = decodeFriendProfileToken(FOUNDER_FRIEND_TOKEN)
+        val myCode = _friendCode.value
+        val withFounder = if (founder != null && founder.friendCode != myCode && saved.none { it.friendCode == founder.friendCode }) {
+            (saved + founder).sortedByDescending { it.totalMinutes }
+        } else {
+            saved
+        }
+        return withFounder
     }
 
     fun saveLocalFriend(friend: FriendProfileItem) {
@@ -277,22 +297,82 @@ class GoogleSyncManager(
     }
 
     /**
-     * Koduje profil użytkownika w kompaktowy token WT1:... (GZIP + Base64) do wysłania przez Facebooka / Messengera.
-     * Zero przechowywania znajomych na jakimkolwiek serwerze.
+     * Koduje profil użytkownika w krótki, kompaktowy token WT2:... (bez nazw pól JSON, GZIP + Base64).
+     * ~70% krótszy niż WT1:... – idealny do wklejenia na Messengerze/Facebooku. Zero serwera.
      */
     fun encodeFriendProfileToken(profile: FriendProfileItem): String {
-        val jsonBytes = gson.toJson(profile).toByteArray(Charsets.UTF_8)
+        fun clean(s: String): String = s.replace("|", " ").replace(";", " ").replace("~", " ").trim()
+        val itemsPart = profile.watchingItems.take(8).joinToString(";") { item ->
+            val t = if (item.mediaType == "movie") "m" else "t"
+            "$t${item.id}~${item.watchedCount}~${item.totalCount}~${clean(item.title).take(32)}"
+        }
+        val compact = listOf(
+            clean(profile.friendCode),
+            clean(profile.nickname).take(24),
+            profile.totalMinutes.toString(),
+            profile.watchedMoviesCount.toString(),
+            profile.watchedEpisodesCount.toString(),
+            itemsPart
+        ).joinToString("|")
+
+        val rawBytes = compact.toByteArray(Charsets.UTF_8)
         val baos = ByteArrayOutputStream()
-        GZIPOutputStream(baos).use { it.write(jsonBytes) }
+        GZIPOutputStream(baos).use { it.write(rawBytes) }
         val encoded = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP or Base64.URL_SAFE)
-        return "WT1:$encoded"
+            .trimEnd('=')
+        return "WT2:$encoded"
     }
 
     /**
-     * Odczytuje token WT1:... nawet jeśli użytkownik wkleił całą wiadomość z Messengera lub Facebooka.
+     * Odczytuje zarówno krótkie tokeny WT2:..., jak i starsze tokeny WT1:...
+     * nawet jeśli użytkownik wkleił całą wiadomość z Messengera lub Facebooka.
      */
     fun decodeFriendProfileToken(rawText: String): FriendProfileItem? {
-        val match = Regex("WT1:[A-Za-z0-9_\\-+=]+").find(rawText.trim()) ?: return null
+        val text = rawText.trim()
+
+        // Nowy krótki format WT2:...
+        val wt2Match = Regex("WT2:[A-Za-z0-9_\\-+=]+").find(text)
+        if (wt2Match != null) {
+            return try {
+                val payloadB64 = wt2Match.value.removePrefix("WT2:")
+                val compressed = Base64.decode(payloadB64, Base64.URL_SAFE or Base64.NO_WRAP)
+                val compact = GZIPInputStream(ByteArrayInputStream(compressed))
+                    .bufferedReader(Charsets.UTF_8)
+                    .use { it.readText() }
+                val parts = compact.split("|")
+                if (parts.size < 5) return null
+                val items = parts.getOrNull(5).orEmpty()
+                    .split(";")
+                    .filter { it.isNotBlank() }
+                    .mapNotNull { entry ->
+                        val f = entry.split("~")
+                        if (f.size < 4) return@mapNotNull null
+                        val typeFlag = f[0].firstOrNull() ?: return@mapNotNull null
+                        val id = f[0].drop(1).toLongOrNull() ?: return@mapNotNull null
+                        pl.wsb.watchtime.data.remote.FriendWatchingItem(
+                            id = id,
+                            title = f[3],
+                            mediaType = if (typeFlag == 'm') "movie" else "tv",
+                            posterPath = null,
+                            watchedCount = f[1].toIntOrNull() ?: 0,
+                            totalCount = f[2].toIntOrNull() ?: 1
+                        )
+                    }
+                FriendProfileItem(
+                    friendCode = parts[0],
+                    nickname = parts[1],
+                    totalMinutes = parts[2].toIntOrNull() ?: 0,
+                    watchedMoviesCount = parts[3].toIntOrNull() ?: 0,
+                    watchedEpisodesCount = parts[4].toIntOrNull() ?: 0,
+                    watchingItems = items
+                )
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        // Zgodność wsteczna ze starszym formatem WT1:...
+        val match = Regex("WT1:[A-Za-z0-9_\\-+=]+").find(text) ?: return null
         val payloadB64 = match.value.removePrefix("WT1:")
         return try {
             val compressed = Base64.decode(payloadB64, Base64.URL_SAFE or Base64.NO_WRAP)

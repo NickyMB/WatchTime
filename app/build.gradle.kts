@@ -15,8 +15,8 @@ android {
         applicationId = "pl.wsb.watchtime"
         minSdk = 26
         targetSdk = 36
-        versionCode = 35
-        versionName = "1.2.19"
+        versionCode = 36
+        versionName = "1.2.20"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -78,6 +78,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Podpisuj debug tym samym kluczem co GitHub Releases, dzięki czemu
+            // aktualizacje z GitHuba działają bez błędu „App not installed” również na wersji debug!
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
