@@ -51,12 +51,15 @@ import pl.wsb.watchtime.ui.viewmodel.WatchTimeViewModel
 @Composable
 fun MediaDetailsScreen(
     viewModel: WatchTimeViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onNavigateToMedia: (Long, String) -> Unit = { id, type -> viewModel.selectMedia(id, type) }
 ) {
     val state by viewModel.selectedMediaState.collectAsState()
     val episodeDetails by viewModel.episodeDetailsState.collectAsState()
     val savedNickname by viewModel.userNickname.collectAsState()
     val excludedRecIds by viewModel.excludedRecommendationIds.collectAsState()
+    val libraryMedia by viewModel.libraryMedia.collectAsState()
+    val libraryIds = remember(libraryMedia) { libraryMedia.map { it.id }.toSet() }
     val media = state.mediaEntity
     val todayIso = remember {
         java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
@@ -362,6 +365,85 @@ fun MediaDetailsScreen(
                                 text = "Obejrzyj film jeszcze raz (+${media.runtimeMinutes} min)",
                                 fontWeight = FontWeight.Bold
                             )
+                        }
+                    }
+
+                    // Pozostałe części serii (kolekcja TMDB, np. Shrek, Harry Potter, Władca Pierścieni)
+                    if (state.collectionParts.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(20.dp))
+                        Text(
+                            text = state.collectionName?.let {
+                                "${stringResource(R.string.details_collection_parts_title)} ($it)"
+                            } ?: stringResource(R.string.details_collection_parts_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(state.collectionParts, key = { "col_${it.id}" }) { part ->
+                                val inLib = part.id in libraryIds
+                                Column(
+                                    modifier = Modifier
+                                        .width(114.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(DarkCard)
+                                        .clickable { onNavigateToMedia(part.id, "movie") }
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(162.dp)
+                                            .background(Color(0xFF2B2836))
+                                    ) {
+                                        AsyncImage(
+                                            model = TmdbClient.getImageUrl(part.posterPath, "w342"),
+                                            contentDescription = part.displayTitle,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                        if (inLib) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(6.dp)
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(Color(0xCC1B5E20))
+                                                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = stringResource(R.string.details_collection_in_library),
+                                                    tint = Color(0xFF81C784),
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Column(modifier = Modifier.padding(8.dp)) {
+                                        Text(
+                                            text = part.displayTitle,
+                                            color = Color.White,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            lineHeight = 15.sp
+                                        )
+                                        val yr = part.effectiveDate.take(4)
+                                        if (yr.isNotBlank()) {
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                text = yr,
+                                                color = Color(0xFF9C98A8),
+                                                fontSize = 11.sp
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

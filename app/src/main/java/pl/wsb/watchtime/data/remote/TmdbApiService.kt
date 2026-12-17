@@ -20,6 +20,12 @@ interface TmdbApiService {
         @Query("language") language: String = "pl-PL"
     ): TmdbMovieDetails
 
+    @GET("collection/{collection_id}")
+    suspend fun getMovieCollection(
+        @Path("collection_id") collectionId: Long,
+        @Query("language") language: String = "pl-PL"
+    ): TmdbCollectionDetails
+
     @GET("tv/{tv_id}")
     suspend fun getTvDetails(
         @Path("tv_id") tvId: Long,

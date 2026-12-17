@@ -319,7 +319,10 @@ fun WatchTimeNavGraph(
                 }
                 MediaDetailsScreen(
                     viewModel = viewModel,
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.popBackStack() },
+                    onNavigateToMedia = { id, type ->
+                        navController.navigate("media_details/$id/$type")
+                    }
                 )
             }
         }

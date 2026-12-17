@@ -28,6 +28,23 @@ data class TmdbSearchResult(
     val effectiveDate: String get() = releaseDate ?: firstAirDate ?: ""
 }
 
+// Podsumowanie kolekcji (serii filmów, np. Shrek, Harry Potter, Władca Pierścieni)
+data class TmdbCollectionSummary(
+    val id: Long,
+    val name: String,
+    @SerializedName("poster_path") val posterPath: String? = null,
+    @SerializedName("backdrop_path") val backdropPath: String? = null
+)
+
+// Pełna lista części w kolekcji filmowej (/collection/{collection_id})
+data class TmdbCollectionDetails(
+    val id: Long,
+    val name: String,
+    val overview: String? = null,
+    @SerializedName("poster_path") val posterPath: String? = null,
+    val parts: List<TmdbSearchResult> = emptyList()
+)
+
 // Szczegóły filmu
 data class TmdbMovieDetails(
     val id: Long,
@@ -39,6 +56,7 @@ data class TmdbMovieDetails(
     @SerializedName("release_date") val releaseDate: String?,
     val genres: List<TmdbGenre>?,
     @SerializedName("production_companies") val productionCompanies: List<TmdbCompany>? = null,
+    @SerializedName("belongs_to_collection") val belongsToCollection: TmdbCollectionSummary? = null,
     @SerializedName("vote_average") val voteAverage: Double?
 )
 

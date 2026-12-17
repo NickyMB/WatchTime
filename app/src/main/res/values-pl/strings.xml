@@ -30,6 +30,8 @@
     <string name="filter_paused">Wstrzymane</string>
     <string name="rec_series_title">Mogą Ci się spodobać (Seriale)</string>
     <string name="rec_movies_title">Mogą Ci się spodobać (Filmy)</string>
+    <string name="details_collection_parts_title">Pozostałe części serii</string>
+    <string name="details_collection_in_library">W bibliotece</string>
     <string name="rec_long_press_hint">Przytrzymaj kartę, aby wyłączyć tytuł z proponowanych</string>
     <string name="rec_exclude_dialog_text">Czy chcesz wyłączyć ten tytuł z proponowanych? Zawsze możesz go później przywrócić w Ustawieniach.</string>
     <string name="rec_exclude_confirm">Nie proponuj</string>

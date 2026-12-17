@@ -80,6 +80,8 @@ data class SelectedMediaUiState(
     val userRatingsCount: Int = 0,
     val watchProviders: WatchProvidersInfo? = null,
     val isProvidersLoading: Boolean = false,
+    val collectionName: String? = null,
+    val collectionParts: List<TmdbSearchResult> = emptyList(),
     val isLoading: Boolean = false,
     val isSeasonLoading: Boolean = false,
     val error: String? = null
@@ -1561,6 +1563,9 @@ class WatchTimeViewModel(
                     isSeasonLoading = false
                 )
                 loadWatchProvidersAsync(mediaId, isMovie)
+                if (isMovie) {
+                    loadMovieCollectionAsync(mediaId)
+                }
             } catch (e: Exception) {
                 _selectedMediaState.update { it.copy(isLoading = false, error = e.localizedMessage) }
             }
@@ -1638,6 +1643,33 @@ class WatchTimeViewModel(
                         current.copy(watchProviders = WatchProvidersInfo(), isProvidersLoading = false)
                     } else current
                 }
+            }
+        }
+    }
+
+    private fun loadMovieCollectionAsync(movieId: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val details = tmdbApi.getMovieDetails(movieId)
+                val collection = details.belongsToCollection ?: return@launch
+                val colDetails = tmdbApi.getMovieCollection(collection.id)
+                val otherParts = colDetails.parts
+                    .filter { it.id != movieId && !it.posterPath.isNullOrBlank() }
+                    .sortedBy { it.releaseDate?.takeIf { d -> d.isNotBlank() } ?: "9999-99-99" }
+                    .map { it.copy(mediaType = "movie") }
+
+                if (otherParts.isNotEmpty()) {
+                    _selectedMediaState.update { current ->
+                        if (current.mediaEntity?.id == movieId && current.isMovie) {
+                            current.copy(
+                                collectionName = colDetails.name.ifBlank { collection.name },
+                                collectionParts = otherParts
+                            )
+                        } else current
+                    }
+                }
+            } catch (_: Exception) {
+                // brak kolekcji lub offline
             }
         }
     }

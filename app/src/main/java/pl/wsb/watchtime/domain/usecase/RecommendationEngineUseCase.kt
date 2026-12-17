@@ -26,6 +26,8 @@ class RecommendationEngineUseCase(
     private val tvCreatorsCache = ConcurrentHashMap<Long, List<TmdbCreator>>()
     private val genreIdsCache = ConcurrentHashMap<String, List<Int>>()
     private val publishersCache = ConcurrentHashMap<String, List<String>>()
+    private val movieCollectionIdCache = ConcurrentHashMap<Long, Long>() // -1L = brak kolekcji
+    private val collectionPartsCache = ConcurrentHashMap<Long, List<TmdbSearchResult>>()
 
     private data class WatchedPersonStats(
         val id: Long,
@@ -79,7 +81,15 @@ class RecommendationEngineUseCase(
                 .toSet()
             val withoutQuery = hardBlockedGenres.takeIf { it.isNotEmpty() }?.joinToString(",")
 
-            val (tvRecs, movieRecs) = coroutineScope {
+            // Filmy z biblioteki (chęć do obejrzenia) + obejrzane: sprawdzamy, czy należą do wieloczęściowych serii (kolekcji TMDB)
+            val collectionSeedMovies = (
+                watchedMovies +
+                    allMediaList.filter { it.inLibrary && !it.isPaused && it.mediaType == "movie" }
+                )
+                .distinctBy { it.id }
+                .take(15)
+
+            val (tvRecs, rawMovieRecs, collectionRemainingParts) = coroutineScope {
                 val tvDeferred = async {
                     buildRichRecommendations(
                         seeds = watchedTv.take(6),
@@ -100,8 +110,23 @@ class RecommendationEngineUseCase(
                         page = page
                     )
                 }
-                tvDeferred.await() to movieDeferred.await()
+                val collectionDeferred = async {
+                    if (page == 1 && collectionSeedMovies.isNotEmpty()) {
+                        getRemainingCollectionParts(
+                            seedMovies = collectionSeedMovies,
+                            excludedIds = excludedIds
+                        )
+                    } else {
+                        emptyList()
+                    }
+                }
+                Triple(tvDeferred.await(), movieDeferred.await(), collectionDeferred.await())
             }
+
+            // Pozostałe części serii (np. Shrek 2/3/4, Harry Potter 2..8, Diuna 2) trafiają na sam początek rekomendacji filmów!
+            val movieRecs = (collectionRemainingParts + rawMovieRecs)
+                .distinctBy { it.id }
+                .take(18)
 
             // Zawsze dociągaj kolejne strony (przeplatając Seriale i Filmy, aby w trybie „Oba” był idealny balans)
             val combined = mutableListOf<TmdbSearchResult>()
@@ -605,6 +630,63 @@ class RecommendationEngineUseCase(
             .sortedByDescending { it.second }
             .map { it.first }
             .take(14)
+    }
+
+    private suspend fun getRemainingCollectionParts(
+        seedMovies: List<MediaEntity>,
+        excludedIds: Set<Long>
+    ): List<TmdbSearchResult> {
+        return try {
+            val collectionIds = coroutineScope {
+                seedMovies.map { movie ->
+                    async { getMovieCollectionIdCached(movie.id) }
+                }.awaitAll()
+            }.filter { it > 0L }.distinct()
+
+            if (collectionIds.isEmpty()) return emptyList()
+
+            val allParts = coroutineScope {
+                collectionIds.map { colId ->
+                    async { getCollectionPartsCached(colId) }
+                }.awaitAll()
+            }.flatten()
+
+            allParts
+                .filter { part ->
+                    part.id !in excludedIds && !part.posterPath.isNullOrBlank()
+                }
+                .distinctBy { it.id }
+                .map { it.copy(mediaType = "movie") }
+                .take(12)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private suspend fun getMovieCollectionIdCached(movieId: Long): Long {
+        movieCollectionIdCache[movieId]?.let { return it }
+        return try {
+            val details = tmdbApiService.getMovieDetails(movieId)
+            val colId = details.belongsToCollection?.id ?: -1L
+            movieCollectionIdCache[movieId] = colId
+            val gIds = details.genres.orEmpty().map { it.id }
+            if (gIds.isNotEmpty()) genreIdsCache["movie_$movieId"] = gIds
+            colId
+        } catch (_: Exception) {
+            -1L
+        }
+    }
+
+    private suspend fun getCollectionPartsCached(collectionId: Long): List<TmdbSearchResult> {
+        collectionPartsCache[collectionId]?.let { return it }
+        return try {
+            val parts = tmdbApiService.getMovieCollection(collectionId).parts
+                .sortedBy { it.releaseDate?.takeIf { d -> d.isNotBlank() } ?: "9999-99-99" }
+            collectionPartsCache[collectionId] = parts
+            parts
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 
     private suspend fun getCreditsCached(mediaId: Long, mediaType: String): TmdbTvCreditsResponse? {

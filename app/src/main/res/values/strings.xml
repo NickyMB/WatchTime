@@ -30,6 +30,8 @@
     <string name="filter_paused">Paused</string>
     <string name="rec_series_title">You might like (Series)</string>
     <string name="rec_movies_title">You might like (Movies)</string>
+    <string name="details_collection_parts_title">More parts in this series</string>
+    <string name="details_collection_in_library">In library</string>
     <string name="rec_long_press_hint">Long-press a card to exclude from suggestions</string>
     <string name="rec_exclude_dialog_text">Do you want to exclude this title from suggestions? You can always restore it later in Settings.</string>
     <string name="rec_exclude_confirm">Don\'t suggest</string>
