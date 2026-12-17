@@ -2,6 +2,7 @@ package pl.wsb.watchtime.ui.screens
 
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -9,23 +10,29 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cake
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -37,11 +44,14 @@ import coil.compose.AsyncImage
 import pl.wsb.watchtime.R
 import pl.wsb.watchtime.data.remote.TmdbClient
 import pl.wsb.watchtime.domain.model.FriendProfileItem
+import pl.wsb.watchtime.domain.model.PieSliceItem
+import pl.wsb.watchtime.domain.model.ViewerTasteProfile
 import pl.wsb.watchtime.domain.model.WatchStats
 import pl.wsb.watchtime.ui.theme.DarkBackground
 import pl.wsb.watchtime.ui.theme.PurpleAccent
 import pl.wsb.watchtime.ui.theme.PurpleDeep
 import pl.wsb.watchtime.ui.viewmodel.WatchTimeViewModel
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -56,6 +66,8 @@ fun StatsScreen(
     val recentActivities by viewModel.recentActivityList.collectAsState()
     val friendsList by viewModel.friendsList.collectAsState()
     val myMediaList by viewModel.mediaProgressList.collectAsState()
+    val tasteProfile by viewModel.viewerTasteProfile.collectAsState()
+    var selectedPieTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Tematyki, 1 = Aktorzy, 2 = Wykonawcy
 
     var friendCodeInput by remember { mutableStateOf("") }
     var selectedFriendForCompare by remember { mutableStateOf<FriendProfileItem?>(null) }
@@ -340,6 +352,20 @@ fun StatsScreen(
                     }
                 }
             }
+        }
+
+        // Karta: Sugerowany wiek oglądającego
+        item(key = "viewer_age_card") {
+            ViewerAgeEstimateCard(profile = tasteProfile)
+        }
+
+        // Karta: Wykres kołowy – Tematyki, Aktorzy i Wykonawcy
+        item(key = "taste_pie_chart_card") {
+            TastePieChartCard(
+                profile = tasteProfile,
+                selectedTab = selectedPieTab,
+                onSelectTab = { selectedPieTab = it }
+            )
         }
 
         // Nagłówek "Ostatnia aktywność"
@@ -783,6 +809,299 @@ private fun FriendMediaRow(
                     color = PurpleAccent,
                     fontSize = 13.sp
                 )
+            }
+        }
+    }
+}
+
+private val PieChartPalette = listOf(
+    Color(0xFFB388FF), // Fiolet
+    Color(0xFF4DD0E1), // Cyjan
+    Color(0xFFFFB74D), // Bursztyn
+    Color(0xFFF06292), // Róż
+    Color(0xFF81C784), // Zieleń
+    Color(0xFFFF8A65), // Koral
+    Color(0xFF7986CB)  // Indygo (Inne)
+)
+
+@Composable
+private fun ViewerAgeEstimateCard(profile: ViewerTasteProfile) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF22202B))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(Color(0xFF673AB7), PurpleAccent)
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Cake,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Sugerowany wiek oglądającego",
+                    color = Color(0xFFB5B2C2),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(modifier = Modifier.height(3.dp))
+                when {
+                    profile.isLoading -> {
+                        Text(
+                            text = "Analizowanie Twojego gustu...",
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    profile.estimatedAge == null -> {
+                        Text(
+                            text = "Brak danych",
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Oznacz obejrzane seriale lub filmy, aby poznać szacowany wiek widza.",
+                            color = Color(0xFF9C98A8),
+                            fontSize = 12.sp
+                        )
+                    }
+                    else -> {
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(
+                                text = profile.ageRangeLabel,
+                                color = Color.White,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "(ok. ${profile.estimatedAge} lat)",
+                                color = PurpleAccent,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(bottom = 3.dp)
+                            )
+                        }
+                        if (profile.ageExplanation.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = profile.ageExplanation,
+                                color = Color(0xFFA5A2AF),
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TastePieChartCard(
+    profile: ViewerTasteProfile,
+    selectedTab: Int,
+    onSelectTab: (Int) -> Unit
+) {
+    val tabs = listOf("Tematyki", "Aktorzy", "Wykonawcy")
+    val slices: List<PieSliceItem> = when (selectedTab) {
+        1 -> profile.actorSlices
+        2 -> profile.creatorSlices
+        else -> profile.genreSlices
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF22202B))
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PieChart,
+                    contentDescription = null,
+                    tint = PurpleAccent,
+                    modifier = Modifier.size(22.dp)
+                )
+                Text(
+                    text = "Profil oglądanych produkcji",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Przełącznik: Tematyki / Aktorzy / Wykonawcy
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                tabs.forEachIndexed { idx, title ->
+                    val active = selectedTab == idx
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (active) PurpleAccent else Color(0xFF2D2A38))
+                            .clickable { onSelectTab(idx) }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = title,
+                            color = if (active) Color.Black else Color(0xFFD5D2DF),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            when {
+                profile.isLoading -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(140.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = PurpleAccent, modifier = Modifier.size(28.dp))
+                    }
+                }
+                slices.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Oznacz kilka obejrzanych seriali lub filmów, aby zobaczyć wykres kołowy.",
+                            color = Color(0xFF9C98A8),
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+                else -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Wykres kołowy (Donut)
+                        Box(
+                            modifier = Modifier.size(146.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Canvas(modifier = Modifier.size(134.dp)) {
+                                val strokeWidth = 28.dp.toPx()
+                                var startAngle = -90f
+                                slices.forEachIndexed { index, slice ->
+                                    val sweep = (slice.sharePercent / 100f) * 360f
+                                    val gap = if (slices.size > 1) 2.2f else 0f
+                                    drawArc(
+                                        color = PieChartPalette[index % PieChartPalette.size],
+                                        startAngle = startAngle,
+                                        sweepAngle = (sweep - gap).coerceAtLeast(1f),
+                                        useCenter = false,
+                                        style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+                                    )
+                                    startAngle += sweep
+                                }
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = "${slices.first().sharePercent.roundToInt()}%",
+                                    color = Color.White,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = slices.first().label,
+                                    color = Color(0xFFB5B2C2),
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.widthIn(max = 76.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width(14.dp))
+
+                        // Legenda obok wykresu
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            slices.forEachIndexed { index, slice ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(PieChartPalette[index % PieChartPalette.size])
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = slice.label,
+                                            color = Color.White,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "${slice.sharePercent.roundToInt()}%",
+                                        color = PurpleAccent,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

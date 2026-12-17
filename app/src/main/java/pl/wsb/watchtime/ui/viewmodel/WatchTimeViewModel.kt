@@ -200,6 +200,10 @@ class WatchTimeViewModel(
     private val _recommendations = MutableStateFlow<List<TmdbSearchResult>>(emptyList())
     val recommendations: StateFlow<List<TmdbSearchResult>> = _recommendations.asStateFlow()
 
+    // Profil widza (wykres kołowy: tematyki, aktorzy, wykonawcy + sugerowany wiek oglądającego)
+    private val _viewerTasteProfile = MutableStateFlow(ViewerTasteProfile(isLoading = true))
+    val viewerTasteProfile: StateFlow<ViewerTasteProfile> = _viewerTasteProfile.asStateFlow()
+
     // Grupy nadchodzących odcinków (Kalendarz)
     private val _calendarGroups = MutableStateFlow<List<UpcomingGroup>>(emptyList())
     val calendarGroups: StateFlow<List<UpcomingGroup>> = _calendarGroups.asStateFlow()
@@ -678,6 +682,20 @@ class WatchTimeViewModel(
                 _recommendations.value = recs.distinctBy { it.id }
             } catch (_: Exception) {
                 _recommendations.value = emptyList()
+            }
+            loadViewerTasteProfile()
+        }
+    }
+
+    fun loadViewerTasteProfile() {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (!_viewerTasteProfile.value.hasAnyData) {
+                _viewerTasteProfile.update { it.copy(isLoading = true) }
+            }
+            try {
+                _viewerTasteProfile.value = recommendationEngine.buildTasteProfile()
+            } catch (_: Exception) {
+                _viewerTasteProfile.update { it.copy(isLoading = false) }
             }
         }
     }

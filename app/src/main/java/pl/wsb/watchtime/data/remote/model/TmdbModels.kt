@@ -54,7 +54,14 @@ data class TmdbTvDetails(
     val seasons: List<TmdbSeasonSummary>?,
     @SerializedName("next_episode_to_air") val nextEpisodeToAir: TmdbEpisodeSummary?,
     val genres: List<TmdbGenre>?,
+    @SerializedName("created_by") val createdBy: List<TmdbCreator>? = null,
     @SerializedName("vote_average") val voteAverage: Double?
+)
+
+data class TmdbCreator(
+    val id: Long,
+    val name: String,
+    @SerializedName("profile_path") val profilePath: String? = null
 )
 
 data class TmdbSeasonSummary(
@@ -202,4 +209,11 @@ data class TmdbWatchProvider(
     @SerializedName("provider_name") val providerName: String,
     @SerializedName("logo_path") val logoPath: String? = null,
     @SerializedName("display_priority") val displayPriority: Int = 999
+)
+
+// Połączona filmografia aktora / twórcy (do rekomendacji na bazie aktorów i wykonawców)
+data class TmdbPersonCombinedCreditsResponse(
+    val id: Long,
+    val cast: List<TmdbSearchResult> = emptyList(),
+    val crew: List<TmdbSearchResult> = emptyList()
 )

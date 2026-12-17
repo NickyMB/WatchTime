@@ -87,6 +87,18 @@ interface TmdbApiService {
         @Query("language") language: String = "pl-PL"
     ): TmdbTvCreditsResponse
 
+    @GET("movie/{movie_id}/credits")
+    suspend fun getMovieCredits(
+        @Path("movie_id") movieId: Long,
+        @Query("language") language: String = "pl-PL"
+    ): TmdbTvCreditsResponse
+
+    @GET("person/{person_id}/combined_credits")
+    suspend fun getPersonCombinedCredits(
+        @Path("person_id") personId: Long,
+        @Query("language") language: String = "pl-PL"
+    ): TmdbPersonCombinedCreditsResponse
+
     @GET("discover/tv")
     suspend fun discoverTvByGenres(
         @Query("with_genres") genreIds: String,
