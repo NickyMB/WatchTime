@@ -320,7 +320,9 @@ fun WatchTimeNavGraph(
                 val mediaId = backStackEntry.arguments?.getLong("mediaId") ?: 0L
                 val mediaType = backStackEntry.arguments?.getString("mediaType") ?: "tv"
                 LaunchedEffect(mediaId, mediaType) {
-                    if (viewModel.selectedMediaState.value.mediaEntity?.id != mediaId) {
+                    val cur = viewModel.selectedMediaState.value
+                    val wantMovie = mediaType == "movie"
+                    if (cur.mediaEntity?.id != mediaId || cur.isMovie != wantMovie) {
                         viewModel.selectMedia(mediaId, mediaType)
                     }
                 }

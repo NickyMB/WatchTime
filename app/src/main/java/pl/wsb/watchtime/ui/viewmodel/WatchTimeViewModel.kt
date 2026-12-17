@@ -1357,8 +1357,11 @@ class WatchTimeViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             _selectedMediaState.update { it.copy(isLoading = true, error = null) }
             try {
-                var local = mediaDao.getMediaByIdDirect(mediaId)
-                val isMovie = (local?.mediaType ?: mediaType) == "movie"
+                // Zawsze respektuj kliknięty typ (movie vs tv), ponieważ na TMDB film i serial mogą mieć to samo ID!
+                val requestedType = if (mediaType == "movie") "movie" else "tv"
+                val isMovie = requestedType == "movie"
+                val existingAnyType = mediaDao.getMediaByIdDirect(mediaId)
+                var local = existingAnyType?.takeIf { it.mediaType == requestedType }
 
                 if (local == null) {
                     if (isMovie) {
@@ -1396,7 +1399,12 @@ class WatchTimeViewModel(
                             inLibrary = false
                         )
                     }
-                    mediaDao.insertMedia(local)
+                    // Zapisz w Room tylko jeśli nie koliduje z inną zapisaną pozycją w bibliotece
+                    if (existingAnyType == null) {
+                        mediaDao.insertMedia(local)
+                    } else if (!existingAnyType.inLibrary) {
+                        mediaDao.updateMedia(local)
+                    }
                 }
 
                 val records = watchDao.getAllRecordsDirect().filter { it.mediaId == mediaId }
