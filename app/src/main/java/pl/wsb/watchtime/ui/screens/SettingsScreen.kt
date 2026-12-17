@@ -39,6 +39,7 @@ import pl.wsb.watchtime.R
 import pl.wsb.watchtime.data.notifications.NotificationHelper
 import pl.wsb.watchtime.data.sync.SyncState
 import pl.wsb.watchtime.data.sync.SystemCalendarHelper
+import pl.wsb.watchtime.data.update.UpdateUiState
 import pl.wsb.watchtime.ui.theme.DarkBackground
 import pl.wsb.watchtime.ui.theme.PurpleAccent
 import pl.wsb.watchtime.ui.theme.SuccessGreen
@@ -56,6 +57,7 @@ fun SettingsScreen(
     val systemCalendarEnabled by viewModel.systemCalendarEnabled.collectAsState()
     val syncState by viewModel.syncState.collectAsState()
     val lastSyncTime by viewModel.lastSyncTime.collectAsState()
+    val updateState by viewModel.updateState.collectAsState()
 
     val dateFormatter = remember { SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()) }
 
@@ -564,7 +566,7 @@ fun SettingsScreen(
             }
         }
 
-        // Karta 5: O aplikacji, licencja TMDB i Polityka prywatności (wymagane przez Google Play)
+        // Karta 5: Aktualizacje z GitHuba, licencja TMDB i Polityka prywatności
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -581,6 +583,68 @@ fun SettingsScreen(
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp
                     )
+
+                    when (val st = updateState) {
+                        is UpdateUiState.Checking -> {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(
+                                    color = PurpleAccent,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Sprawdzanie aktualizacji na GitHubie...", color = PurpleAccent, fontSize = 13.sp)
+                            }
+                        }
+                        is UpdateUiState.UpdateAvailable -> {
+                            Button(
+                                onClick = { viewModel.downloadAndInstallUpdate(context, st.update) },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = PurpleAccent)
+                            ) {
+                                Text(
+                                    text = "Zaktualizuj do v${st.update.latestVersion}",
+                                    color = Color.Black,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        is UpdateUiState.Downloading -> {
+                            Column {
+                                LinearProgressIndicator(
+                                    progress = { st.progress },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = PurpleAccent
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Pobieranie v${st.update.latestVersion}: ${(st.progress * 100).toInt()}%",
+                                    color = PurpleAccent,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                        else -> {
+                            OutlinedButton(
+                                onClick = { viewModel.checkForAppUpdate(manual = true) },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                border = BorderStroke(1.dp, Color(0xFF4C485B))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Sync,
+                                    contentDescription = null,
+                                    tint = PurpleAccent,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Sprawdź aktualizacje (GitHub)", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+
                     Text(
                         text = "This product uses the TMDB API but is not endorsed or certified by TMDB.",
                         color = Color(0xFF9C98A8),

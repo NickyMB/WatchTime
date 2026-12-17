@@ -241,6 +241,43 @@ class GoogleSyncManager(
         }
     }
 
+    /**
+     * Jeśli po reinstalacji lub aktualizacji lokalna baza Room jest pusta,
+     * a Android Auto Backup zachował plik watchtime_auto_sync.json lub prefs,
+     * automatycznie odtwarza zapisane seriale, seanse i komentarze użytkownika.
+     */
+    suspend fun restoreFromAutoBackupIfDbEmpty(): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val existingMedia = database.mediaDao().getAllMediaDirect()
+            if (existingMedia.isNotEmpty()) return@withContext false
+
+            val backupFile = File(context.filesDir, "watchtime_auto_sync.json")
+            val json = when {
+                backupFile.exists() -> backupFile.readText(Charsets.UTF_8)
+                else -> prefs.getString("last_cloud_backup_json", null)
+            } ?: return@withContext false
+
+            val payload = gson.fromJson(json, SyncPayload::class.java) ?: return@withContext false
+            if (payload.mediaItems.isEmpty() && payload.watchRecords.isEmpty()) return@withContext false
+
+            for (item in payload.mediaItems) {
+                val insertedId = database.mediaDao().insertMedia(item)
+                if (insertedId == -1L) {
+                    database.mediaDao().updateMedia(item)
+                }
+            }
+            if (payload.watchRecords.isNotEmpty()) {
+                database.watchRecordDao().insertRecords(payload.watchRecords)
+            }
+            if (payload.comments.isNotEmpty()) {
+                database.commentDao().insertComments(payload.comments)
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun getLastSyncTime(): Long {
         return prefs.getLong("last_sync_timestamp", 0L)
     }

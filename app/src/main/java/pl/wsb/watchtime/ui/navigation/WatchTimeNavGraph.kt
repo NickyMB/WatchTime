@@ -1,10 +1,15 @@
 package pl.wsb.watchtime.ui.navigation
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -15,6 +20,8 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.*
 import androidx.navigation.navArgument
 import pl.wsb.watchtime.R
+import pl.wsb.watchtime.data.update.AppUpdateManager
+import pl.wsb.watchtime.data.update.UpdateUiState
 import pl.wsb.watchtime.ui.screens.*
 import pl.wsb.watchtime.ui.theme.DarkBackground
 import pl.wsb.watchtime.ui.theme.DarkCard
@@ -29,8 +36,11 @@ fun WatchTimeNavGraph(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val statusMessage by viewModel.statusMessage.collectAsState()
+    val updateState by viewModel.updateState.collectAsState()
+    val showUpdateDialog by viewModel.showUpdateDialog.collectAsState()
 
     LaunchedEffect(statusMessage) {
         statusMessage?.let { msg ->
@@ -39,6 +49,85 @@ fun WatchTimeNavGraph(
                 duration = SnackbarDuration.Short
             )
             viewModel.clearStatusMessage()
+        }
+    }
+
+    if (showUpdateDialog) {
+        when (val st = updateState) {
+            is UpdateUiState.UpdateAvailable -> {
+                AlertDialog(
+                    onDismissRequest = { viewModel.dismissUpdateDialog() },
+                    containerColor = DarkCard,
+                    titleContentColor = Color.White,
+                    textContentColor = Color(0xFFD5D2DF),
+                    title = { Text("Nowa wersja WatchTime v${st.update.latestVersion}", fontWeight = FontWeight.Bold) },
+                    text = {
+                        Column {
+                            Text("Zainstalowana wersja: v${st.update.currentVersion}")
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(st.update.releaseNotes, fontSize = 13.sp, maxLines = 8, overflow = TextOverflow.Ellipsis)
+                        }
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = { viewModel.downloadAndInstallUpdate(context, st.update) },
+                            colors = ButtonDefaults.buttonColors(containerColor = PurpleAccent)
+                        ) {
+                            Text("Pobierz i zainstaluj", color = Color.Black, fontWeight = FontWeight.Bold)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { viewModel.dismissUpdateDialog() }) {
+                            Text("Później", color = Color(0xFF9C98A8))
+                        }
+                    }
+                )
+            }
+            is UpdateUiState.Downloading -> {
+                AlertDialog(
+                    onDismissRequest = {},
+                    containerColor = DarkCard,
+                    titleContentColor = Color.White,
+                    textContentColor = Color(0xFFD5D2DF),
+                    title = { Text("Pobieranie v${st.update.latestVersion}...", fontWeight = FontWeight.Bold) },
+                    text = {
+                        Column {
+                            LinearProgressIndicator(
+                                progress = { st.progress },
+                                modifier = Modifier.fillMaxWidth(),
+                                color = PurpleAccent
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text("${(st.progress * 100).toInt()}%")
+                        }
+                    },
+                    confirmButton = {}
+                )
+            }
+            is UpdateUiState.ReadyToInstall -> {
+                AlertDialog(
+                    onDismissRequest = { viewModel.dismissUpdateDialog() },
+                    containerColor = DarkCard,
+                    titleContentColor = Color.White,
+                    textContentColor = Color(0xFFD5D2DF),
+                    title = { Text("Aktualizacja gotowa", fontWeight = FontWeight.Bold) },
+                    text = { Text("Pobrano WatchTime v${st.update.latestVersion}. Kliknij poniżej, aby uruchomić instalator.") },
+                    confirmButton = {
+                        Button(
+                            onClick = { AppUpdateManager.installApk(context, st.apkFile) },
+                            colors = ButtonDefaults.buttonColors(containerColor = PurpleAccent)
+                        ) {
+                            Text("Zainstaluj teraz", color = Color.Black, fontWeight = FontWeight.Bold)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { viewModel.dismissUpdateDialog() }) {
+                            Text("Zamknij", color = Color(0xFF9C98A8))
+                        }
+                    }
+                )
+            }
+            else -> Unit
         }
     }
 

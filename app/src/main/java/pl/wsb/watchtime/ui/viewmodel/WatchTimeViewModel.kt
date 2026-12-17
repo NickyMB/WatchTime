@@ -23,6 +23,9 @@ import pl.wsb.watchtime.data.sync.GoogleSyncManager
 import pl.wsb.watchtime.data.sync.GoogleUserProfile
 import pl.wsb.watchtime.data.sync.SyncState
 import pl.wsb.watchtime.data.sync.SystemCalendarHelper
+import pl.wsb.watchtime.data.update.AppUpdateManager
+import pl.wsb.watchtime.data.update.AvailableUpdate
+import pl.wsb.watchtime.data.update.UpdateUiState
 import pl.wsb.watchtime.domain.model.*
 import pl.wsb.watchtime.domain.usecase.CalculateWatchTimeUseCase
 import pl.wsb.watchtime.domain.usecase.ExportCsvUseCase
@@ -220,6 +223,13 @@ class WatchTimeViewModel(
     private val _episodeDetailsState = MutableStateFlow(EpisodeDetailsUiState())
     val episodeDetailsState: StateFlow<EpisodeDetailsUiState> = _episodeDetailsState.asStateFlow()
 
+    // Stan aktualizacji z GitHub Releases
+    private val _updateState = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
+    val updateState: StateFlow<UpdateUiState> = _updateState.asStateFlow()
+
+    private val _showUpdateDialog = MutableStateFlow(false)
+    val showUpdateDialog: StateFlow<Boolean> = _showUpdateDialog.asStateFlow()
+
     // Synchronizacja i ustawienia
     val googleUser: StateFlow<GoogleUserProfile?> = syncManager.currentUser
     val syncState: StateFlow<SyncState> = syncManager.syncState
@@ -247,11 +257,75 @@ class WatchTimeViewModel(
      */
     private fun performStartupAutoSync() {
         viewModelScope.launch(Dispatchers.IO) {
+            // Jeśli baza jest pusta po reinstalacji, automatycznie przywróć z kopii Android Auto Backup
+            val restored = syncManager.restoreFromAutoBackupIfDbEmpty()
+            if (restored) {
+                loadCalendarUpcoming()
+                loadRecommendations()
+            }
             delay(400)
             refreshLibraryMetadataFromTmdb()
             if (syncManager.autoSyncEnabled.value) {
                 syncManager.performSync()
             }
+            // Sprawdź w tle, czy na GitHubie jest nowsza wersja aplikacji
+            checkForAppUpdate(manual = false)
+        }
+    }
+
+    fun checkForAppUpdate(manual: Boolean = true) {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (manual) {
+                _updateState.value = UpdateUiState.Checking
+            }
+            val result = AppUpdateManager.checkForUpdate()
+            result.fold(
+                onSuccess = { available ->
+                    if (available != null) {
+                        _updateState.value = UpdateUiState.UpdateAvailable(available)
+                        _showUpdateDialog.value = true
+                    } else if (manual) {
+                        _updateState.value = UpdateUiState.UpToDate
+                        _statusMessage.value = "Masz już najnowszą wersję WatchTime!"
+                    }
+                },
+                onFailure = { err ->
+                    if (manual) {
+                        val msg = "Nie udało się sprawdzić aktualizacji: ${err.localizedMessage ?: "brak sieci"}"
+                        _updateState.value = UpdateUiState.Error(msg)
+                        _statusMessage.value = msg
+                    }
+                }
+            )
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _showUpdateDialog.value = false
+    }
+
+    fun downloadAndInstallUpdate(context: Context, update: AvailableUpdate) {
+        viewModelScope.launch(Dispatchers.IO) {
+            // Zapisz kopię bezpieczeństwa przed instalacją aktualizacji
+            syncManager.performSync()
+            _updateState.value = UpdateUiState.Downloading(update, 0f)
+            val result = AppUpdateManager.downloadApk(context, update.apkDownloadUrl) { progress ->
+                _updateState.value = UpdateUiState.Downloading(update, progress)
+            }
+            result.fold(
+                onSuccess = { apkFile ->
+                    _updateState.value = UpdateUiState.ReadyToInstall(update, apkFile)
+                    val launched = AppUpdateManager.installApk(context, apkFile)
+                    if (!launched) {
+                        _statusMessage.value = "Zezwól WatchTime na instalowanie aktualizacji i kliknij Zainstaluj ponownie."
+                    }
+                },
+                onFailure = { err ->
+                    val msg = "Błąd pobierania aktualizacji: ${err.localizedMessage ?: "nieznany błąd"}"
+                    _updateState.value = UpdateUiState.Error(msg)
+                    _statusMessage.value = msg
+                }
+            )
         }
     }
 
