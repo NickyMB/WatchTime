@@ -20,6 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.BookmarkAdded
 import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -333,11 +335,14 @@ fun SearchScreen(
                     )
                 }
             }
+            val libraryIdSet = libraryMedia.map { it.id }.toSet()
             items(searchResults, key = { "res_${it.id}_${it.effectiveMediaType}" }) { item ->
                 SearchResultCard(
                     item = item,
+                    inLibrary = item.id in libraryIdSet,
                     isWatched = item.id in watchedMediaIds,
                     onClick = { onNavigateToMedia(item.id, item.effectiveMediaType) },
+                    onQuickAddToWatchlist = { viewModel.swipeRightAddToLibrary(item) },
                     onQuickWatched = { viewModel.quickMarkSearchItemWatched(item) }
                 )
             }
@@ -588,8 +593,10 @@ fun SearchScreen(
 @Composable
 private fun SearchResultCard(
     item: TmdbSearchResult,
+    inLibrary: Boolean = false,
     isWatched: Boolean = false,
     onClick: () -> Unit,
+    onQuickAddToWatchlist: () -> Unit = {},
     onQuickWatched: () -> Unit = {}
 ) {
     Card(
@@ -599,89 +606,127 @@ private fun SearchResultCard(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF22202B))
     ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val posterUrl = TmdbClient.getImageUrl(item.posterPath, "w200")
-            AsyncImage(
-                model = posterUrl,
-                contentDescription = item.displayTitle,
-                modifier = Modifier
-                    .size(width = 62.dp, height = 90.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF2C2938)),
-                contentScale = ContentScale.Crop
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.displayTitle,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val posterUrl = TmdbClient.getImageUrl(item.posterPath, "w200")
+                AsyncImage(
+                    model = posterUrl,
+                    contentDescription = item.displayTitle,
+                    modifier = Modifier
+                        .size(width = 62.dp, height = 90.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF2C2938)),
+                    contentScale = ContentScale.Crop
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = if (item.effectiveMediaType == "tv") "Serial" else "Film",
-                    color = PurpleAccent,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Default.Star,
-                        contentDescription = null,
-                        tint = Color(0xFFFFB800),
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = String.format(java.util.Locale.US, "%.1f", item.voteAverage ?: 0.0),
-                        color = Color.LightGray,
-                        fontSize = 12.sp
+                        text = item.displayTitle,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    if (item.effectiveDate.length >= 4) {
-                        Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = if (item.effectiveMediaType == "tv") "Serial" else "Film",
+                        color = PurpleAccent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.Star,
+                            contentDescription = null,
+                            tint = Color(0xFFFFB800),
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = item.effectiveDate.take(4),
-                            color = Color.Gray,
+                            text = String.format(java.util.Locale.US, "%.1f", item.voteAverage ?: 0.0),
+                            color = Color.LightGray,
                             fontSize = 12.sp
                         )
+                        if (item.effectiveDate.length >= 4) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = item.effectiveDate.take(4),
+                                color = Color.Gray,
+                                fontSize = 12.sp
+                            )
+                        }
                     }
                 }
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            // Szybki przycisk „Obejrzane” bez konieczności wchodzenia w kartę filmu/serialu
-            Column(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        if (isWatched) SuccessGreen.copy(alpha = 0.18f)
-                        else Color(0xFF2F2B3E)
-                    )
-                    .clickable { onQuickWatched() }
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Szybkie przyciski: „Dodaj do obejrzenia” oraz „Obejrzane”
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
-                    imageVector = if (isWatched) Icons.Default.CheckCircle else Icons.Default.Visibility,
-                    contentDescription = "Obejrzane",
-                    tint = if (isWatched) SuccessGreen else PurpleAccent,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = if (isWatched) "Obejrzane" else "Obejrzyj",
-                    color = if (isWatched) SuccessGreen else Color(0xFFD5D2DF),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false
-                )
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (inLibrary) PurpleAccent.copy(alpha = 0.2f)
+                            else Color(0xFF2F2B3E)
+                        )
+                        .clickable { onQuickAddToWatchlist() }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = if (inLibrary) Icons.Default.BookmarkAdded else Icons.Default.BookmarkAdd,
+                        contentDescription = "Dodaj do obejrzenia",
+                        tint = PurpleAccent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (inLibrary) "Na liście" else "Do obejrzenia",
+                        color = if (inLibrary) PurpleAccent else Color(0xFFE2DFEC),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (isWatched) SuccessGreen.copy(alpha = 0.18f)
+                            else Color(0xFF2F2B3E)
+                        )
+                        .clickable { onQuickWatched() }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = if (isWatched) Icons.Default.CheckCircle else Icons.Default.Visibility,
+                        contentDescription = "Obejrzane",
+                        tint = if (isWatched) SuccessGreen else Color(0xFF4DD0E1),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isWatched) "Obejrzane ✓" else "Obejrzane",
+                        color = if (isWatched) SuccessGreen else Color(0xFFE2DFEC),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
         }
     }
