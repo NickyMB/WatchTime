@@ -4,9 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -14,6 +16,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import pl.wsb.watchtime.R
 import pl.wsb.watchtime.data.remote.TmdbClient
+import pl.wsb.watchtime.data.remote.model.TmdbCompany
 import pl.wsb.watchtime.data.remote.model.TmdbSearchResult
 import pl.wsb.watchtime.ui.theme.DarkBackground
 import pl.wsb.watchtime.ui.theme.PurpleAccent
@@ -38,9 +42,27 @@ fun SearchScreen(
     onNavigateToMedia: (Long, String) -> Unit
 ) {
     val searchQuery by viewModel.searchQuery.collectAsState()
+    val searchMode by viewModel.searchMode.collectAsState() // 0 = Tytuł, 1 = Kategoria, 2 = Studio
     val searchResults by viewModel.searchResults.collectAsState()
     val isSearching by viewModel.isSearching.collectAsState()
     val trendingItems by viewModel.trendingItems.collectAsState()
+    val availableGenres by viewModel.availableGenres.collectAsState()
+    val selectedGenre by viewModel.selectedGenre.collectAsState()
+    val studioSuggestions by viewModel.studioSuggestions.collectAsState()
+    val selectedStudio by viewModel.selectedStudio.collectAsState()
+
+    val quickStudios = remember {
+        listOf(
+            TmdbCompany(420L, "Marvel Studios"),
+            TmdbCompany(3L, "Pixar"),
+            TmdbCompany(174L, "Warner Bros."),
+            TmdbCompany(41077L, "A24"),
+            TmdbCompany(2L, "Walt Disney"),
+            TmdbCompany(521L, "DreamWorks"),
+            TmdbCompany(3268L, "HBO"),
+            TmdbCompany(213L, "Netflix")
+        )
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -60,52 +82,161 @@ fun SearchScreen(
             )
         }
 
-        // Pasek wyszukiwania
+        // Wybór trybu wyszukiwania: Tytuł / Kategoria / Studio
         item {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { viewModel.onSearchQueryChanged(it) },
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = {
-                    Text(
-                        stringResource(R.string.search_placeholder),
-                        color = Color(0xFF888492),
-                        fontSize = 15.sp
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        Icons.Default.Search,
-                        contentDescription = "Szukaj",
-                        tint = Color(0xFFA5A2B0),
-                        modifier = Modifier.size(22.dp)
-                    )
-                },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.onSearchQueryChanged("") }) {
-                            Icon(Icons.Default.Close, contentDescription = "Wyczyść", tint = Color.Gray)
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = PurpleAccent,
-                    unfocusedBorderColor = Color(0xFF383446),
-                    focusedContainerColor = Color(0xFF22202B),
-                    unfocusedContainerColor = Color(0xFF22202B),
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                FilterChipCustom(
+                    label = "Tytuł",
+                    isSelected = searchMode == 0,
+                    onClick = { viewModel.setSearchMode(0) }
                 )
-            )
+                FilterChipCustom(
+                    label = "Kategoria",
+                    isSelected = searchMode == 1,
+                    onClick = { viewModel.setSearchMode(1) }
+                )
+                FilterChipCustom(
+                    label = "Studio",
+                    isSelected = searchMode == 2,
+                    onClick = { viewModel.setSearchMode(2) }
+                )
+            }
         }
 
-        if (searchQuery.isBlank()) {
+        // Pasek wyszukiwania (dla trybu Tytuł i Studio)
+        if (searchMode == 0 || searchMode == 2) {
+            item {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { viewModel.onSearchQueryChanged(it) },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = {
+                        Text(
+                            text = if (searchMode == 2) {
+                                "Wpisz nazwę studia (np. Pixar, A24, HBO)..."
+                            } else {
+                                stringResource(R.string.search_placeholder)
+                            },
+                            color = Color(0xFF888492),
+                            fontSize = 15.sp
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = if (searchMode == 2) Icons.Default.Business else Icons.Default.Search,
+                            contentDescription = "Szukaj",
+                            tint = Color(0xFFA5A2B0),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { viewModel.onSearchQueryChanged("") }) {
+                                Icon(Icons.Default.Close, contentDescription = "Wyczyść", tint = Color.Gray)
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = PurpleAccent,
+                        unfocusedBorderColor = Color(0xFF383446),
+                        focusedContainerColor = Color(0xFF22202B),
+                        unfocusedContainerColor = Color(0xFF22202B),
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White
+                    )
+                )
+            }
+        }
+
+        // Tryb 1: Kategoria (wybór gatunku z listy TMDB)
+        if (searchMode == 1) {
+            item {
+                Text(
+                    text = "Wybierz kategorię",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(availableGenres, key = { it.id }) { genre ->
+                        FilterChipCustom(
+                            label = genre.name,
+                            isSelected = selectedGenre?.id == genre.id,
+                            onClick = { viewModel.selectSearchGenre(genre) }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Tryb 2: Studio (szybki wybór popularnych studiów lub wyniki wyszukiwania studiów)
+        if (searchMode == 2) {
+            val studiosToShow = if (studioSuggestions.isNotEmpty()) studioSuggestions else quickStudios
+            item {
+                Text(
+                    text = if (studioSuggestions.isNotEmpty()) "Dopasowane studia" else "Popularne studia",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(studiosToShow, key = { it.id }) { studio ->
+                        FilterChipCustom(
+                            label = studio.name,
+                            isSelected = selectedStudio?.id == studio.id,
+                            onClick = { viewModel.selectStudio(studio) }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Wyniki wyszukiwania / ładowanie / popularne
+        if (isSearching) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 24.dp),
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    CircularProgressIndicator(color = PurpleAccent, strokeWidth = 3.dp)
+                }
+            }
+        } else if (searchResults.isNotEmpty()) {
+            val headerTitle = when (searchMode) {
+                1 -> selectedGenre?.let { "Kategoria: ${it.name}" }
+                2 -> selectedStudio?.let { "Studio: ${it.name}" }
+                else -> null
+            }
+            if (headerTitle != null) {
+                item {
+                    Text(
+                        text = headerTitle,
+                        color = PurpleAccent,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
+                }
+            }
+            items(searchResults, key = { "res_${it.id}_${it.effectiveMediaType}" }) { item ->
+                SearchResultCard(
+                    item = item,
+                    onClick = { onNavigateToMedia(item.id, item.effectiveMediaType) }
+                )
+            }
+        } else if (searchMode == 0 && searchQuery.isBlank()) {
             if (trendingItems.isNotEmpty()) {
                 item {
                     Text(
-                        text = "Popularne w tym tygodniu",
+                        text = stringResource(R.string.search_trending),
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp,
@@ -123,7 +254,7 @@ fun SearchScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 120.dp),
+                            .padding(top = 100.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -135,34 +266,19 @@ fun SearchScreen(
                 }
             }
         } else {
-            if (isSearching) {
-                item {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 24.dp),
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        CircularProgressIndicator(color = PurpleAccent, strokeWidth = 3.dp)
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 40.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val emptyMsg = when (searchMode) {
+                        1 -> "Wybierz kategorię powyżej, aby zobaczyć pasujące filmy i seriale."
+                        2 -> if (searchQuery.isBlank()) "Wybierz popularne studio lub wpisz nazwę studia powyżej." else "Brak produkcji dla studia \"$searchQuery\"."
+                        else -> "Brak wyników dla \"$searchQuery\""
                     }
-                }
-            } else if (searchResults.isEmpty()) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 40.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("Brak wyników dla \"$searchQuery\"", color = Color.Gray, fontSize = 15.sp)
-                    }
-                }
-            } else {
-                items(searchResults, key = { "res_${it.id}_${it.effectiveMediaType}" }) { item ->
-                    SearchResultCard(
-                        item = item,
-                        onClick = { onNavigateToMedia(item.id, item.effectiveMediaType) }
-                    )
+                    Text(emptyMsg, color = Color.Gray, fontSize = 15.sp)
                 }
             }
         }

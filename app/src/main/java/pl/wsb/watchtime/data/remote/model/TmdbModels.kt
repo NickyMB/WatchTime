@@ -92,6 +92,22 @@ data class TmdbGenre(
     val name: String
 )
 
+data class TmdbGenresResponse(
+    val genres: List<TmdbGenre> = emptyList()
+)
+
+data class TmdbCompanySearchResponse(
+    val page: Int = 1,
+    val results: List<TmdbCompany> = emptyList()
+)
+
+data class TmdbCompany(
+    val id: Long,
+    val name: String,
+    @SerializedName("logo_path") val logoPath: String? = null,
+    @SerializedName("origin_country") val originCountry: String? = null
+)
+
 // Opinie / Komentarze z TMDB
 data class TmdbReviewsResponse(
     val id: Long,

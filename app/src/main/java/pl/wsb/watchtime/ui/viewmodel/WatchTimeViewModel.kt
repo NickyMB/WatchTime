@@ -144,15 +144,30 @@ class WatchTimeViewModel(
         }.sortedByDescending { it.lastWatchedAt }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Wyszukiwanie
+    // Wyszukiwanie (Tytuł / Kategoria / Studio)
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    private val _searchMode = MutableStateFlow(0) // 0 = Tytuł, 1 = Kategoria, 2 = Studio
+    val searchMode: StateFlow<Int> = _searchMode.asStateFlow()
 
     private val _searchResults = MutableStateFlow<List<TmdbSearchResult>>(emptyList())
     val searchResults: StateFlow<List<TmdbSearchResult>> = _searchResults.asStateFlow()
 
     private val _isSearching = MutableStateFlow(false)
     val isSearching: StateFlow<Boolean> = _isSearching.asStateFlow()
+
+    private val _availableGenres = MutableStateFlow<List<TmdbGenre>>(emptyList())
+    val availableGenres: StateFlow<List<TmdbGenre>> = _availableGenres.asStateFlow()
+
+    private val _selectedGenre = MutableStateFlow<TmdbGenre?>(null)
+    val selectedGenre: StateFlow<TmdbGenre?> = _selectedGenre.asStateFlow()
+
+    private val _studioSuggestions = MutableStateFlow<List<TmdbCompany>>(emptyList())
+    val studioSuggestions: StateFlow<List<TmdbCompany>> = _studioSuggestions.asStateFlow()
+
+    private val _selectedStudio = MutableStateFlow<TmdbCompany?>(null)
+    val selectedStudio: StateFlow<TmdbCompany?> = _selectedStudio.asStateFlow()
 
     private val _trendingItems = MutableStateFlow<List<TmdbSearchResult>>(emptyList())
     val trendingItems: StateFlow<List<TmdbSearchResult>> = _trendingItems.asStateFlow()
@@ -250,6 +265,7 @@ class WatchTimeViewModel(
     init {
         loadRecommendations()
         loadTrending()
+        loadGenres()
         loadCalendarUpcoming()
         performStartupAutoSync()
     }
@@ -384,15 +400,161 @@ class WatchTimeViewModel(
         }
     }
 
+    fun setSearchMode(mode: Int) {
+        _searchMode.value = mode
+        _searchResults.value = emptyList()
+        _studioSuggestions.value = emptyList()
+        if (mode == 1 && _availableGenres.value.isEmpty()) {
+            loadGenres()
+        }
+        if (mode == 0 && _searchQuery.value.trim().length >= 2) {
+            onSearchQueryChanged(_searchQuery.value)
+        } else if (mode == 2 && _searchQuery.value.trim().length >= 2) {
+            onSearchQueryChanged(_searchQuery.value)
+        }
+    }
+
+    private fun loadGenres() {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val movieGenres = tmdbApi.getMovieGenres().genres
+                val tvGenres = tmdbApi.getTvGenres().genres
+                _availableGenres.value = (tvGenres + movieGenres)
+                    .distinctBy { it.id }
+                    .sortedBy { it.name }
+            } catch (_: Exception) {
+                // fallback podstawowe kategorie TMDB
+                _availableGenres.value = listOf(
+                    TmdbGenre(28, "Akcja"),
+                    TmdbGenre(16, "Animacja"),
+                    TmdbGenre(18, "Dramat"),
+                    TmdbGenre(14, "Fantasy"),
+                    TmdbGenre(27, "Horror"),
+                    TmdbGenre(35, "Komedia"),
+                    TmdbGenre(80, "Kryminał"),
+                    TmdbGenre(878, "Sci-Fi"),
+                    TmdbGenre(53, "Thriller")
+                )
+            }
+        }
+    }
+
+    fun selectSearchGenre(genre: TmdbGenre) {
+        _selectedGenre.value = genre
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch(Dispatchers.IO) {
+            _isSearching.value = true
+            try {
+                val tvRes = try {
+                    tmdbApi.discoverTvByGenres(genre.id.toString()).results.map { it.copy(mediaType = "tv") }
+                } catch (_: Exception) { emptyList() }
+
+                val movieRes = try {
+                    tmdbApi.discoverMoviesByGenres(genre.id.toString()).results.map { it.copy(mediaType = "movie") }
+                } catch (_: Exception) { emptyList() }
+
+                // Przeplatamy seriale i filmy, sortując po ocenie/popularności
+                val merged = mutableListOf<TmdbSearchResult>()
+                val maxSize = maxOf(tvRes.size, movieRes.size)
+                for (i in 0 until maxSize) {
+                    if (i < tvRes.size) merged.add(tvRes[i])
+                    if (i < movieRes.size) merged.add(movieRes[i])
+                }
+                _searchResults.value = merged.distinctBy { "${it.effectiveMediaType}_${it.id}" }
+            } catch (_: Exception) {
+                _searchResults.value = emptyList()
+            } finally {
+                _isSearching.value = false
+            }
+        }
+    }
+
+    fun selectStudio(studio: TmdbCompany) {
+        _selectedStudio.value = studio
+        _studioSuggestions.value = emptyList()
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch(Dispatchers.IO) {
+            _isSearching.value = true
+            try {
+                val movies = try {
+                    tmdbApi.discoverMoviesByCompany(studio.id).results.map { it.copy(mediaType = "movie") }
+                } catch (_: Exception) { emptyList() }
+
+                val tv = try {
+                    tmdbApi.discoverTvByCompany(studio.id).results.map { it.copy(mediaType = "tv") }
+                } catch (_: Exception) { emptyList() }
+
+                val merged = mutableListOf<TmdbSearchResult>()
+                val maxSize = maxOf(movies.size, tv.size)
+                for (i in 0 until maxSize) {
+                    if (i < tv.size) merged.add(tv[i])
+                    if (i < movies.size) merged.add(movies[i])
+                }
+                _searchResults.value = merged.distinctBy { "${it.effectiveMediaType}_${it.id}" }
+            } catch (_: Exception) {
+                _searchResults.value = emptyList()
+            } finally {
+                _isSearching.value = false
+            }
+        }
+    }
+
     fun onSearchQueryChanged(newQuery: String) {
         _searchQuery.value = newQuery
         searchJob?.cancel()
-        if (newQuery.trim().length >= 2) {
+        val trimmed = newQuery.trim()
+
+        if (_searchMode.value == 2) {
+            // Tryb wyszukiwania po studiu
+            _selectedStudio.value = null
+            if (trimmed.length >= 2) {
+                searchJob = viewModelScope.launch(Dispatchers.IO) {
+                    delay(280)
+                    _isSearching.value = true
+                    try {
+                        val companies = tmdbApi.searchCompanies(trimmed).results.take(10)
+                        _studioSuggestions.value = companies
+                        if (companies.isNotEmpty()) {
+                            // Automatycznie pokaż produkcje najlepszego dopasowania studia
+                            val top = companies.first()
+                            _selectedStudio.value = top
+                            val movies = try {
+                                tmdbApi.discoverMoviesByCompany(top.id).results.map { it.copy(mediaType = "movie") }
+                            } catch (_: Exception) { emptyList() }
+                            val tv = try {
+                                tmdbApi.discoverTvByCompany(top.id).results.map { it.copy(mediaType = "tv") }
+                            } catch (_: Exception) { emptyList() }
+                            val merged = mutableListOf<TmdbSearchResult>()
+                            val maxSize = maxOf(movies.size, tv.size)
+                            for (i in 0 until maxSize) {
+                                if (i < tv.size) merged.add(tv[i])
+                                if (i < movies.size) merged.add(movies[i])
+                            }
+                            _searchResults.value = merged.distinctBy { "${it.effectiveMediaType}_${it.id}" }
+                        } else {
+                            _searchResults.value = emptyList()
+                        }
+                    } catch (_: Exception) {
+                        _studioSuggestions.value = emptyList()
+                        _searchResults.value = emptyList()
+                    } finally {
+                        _isSearching.value = false
+                    }
+                }
+            } else {
+                _studioSuggestions.value = emptyList()
+                _searchResults.value = emptyList()
+                _isSearching.value = false
+            }
+            return
+        }
+
+        if (trimmed.length >= 2) {
             searchJob = viewModelScope.launch(Dispatchers.IO) {
                 delay(280)
                 _isSearching.value = true
                 try {
-                    val response = tmdbApi.searchMulti(newQuery.trim())
+                    val response = tmdbApi.searchMulti(trimmed)
                     _searchResults.value = response.results.filter {
                         it.mediaType == "movie" || it.mediaType == "tv"
                     }

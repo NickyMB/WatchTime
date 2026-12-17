@@ -102,4 +102,36 @@ interface TmdbApiService {
         @Query("language") language: String = "pl-PL",
         @Query("page") page: Int = 1
     ): TmdbSearchResponse
+
+    @GET("genre/movie/list")
+    suspend fun getMovieGenres(
+        @Query("language") language: String = "pl-PL"
+    ): TmdbGenresResponse
+
+    @GET("genre/tv/list")
+    suspend fun getTvGenres(
+        @Query("language") language: String = "pl-PL"
+    ): TmdbGenresResponse
+
+    @GET("search/company")
+    suspend fun searchCompanies(
+        @Query("query") query: String,
+        @Query("page") page: Int = 1
+    ): TmdbCompanySearchResponse
+
+    @GET("discover/movie")
+    suspend fun discoverMoviesByCompany(
+        @Query("with_companies") companyId: Long,
+        @Query("sort_by") sortBy: String = "popularity.desc",
+        @Query("language") language: String = "pl-PL",
+        @Query("page") page: Int = 1
+    ): TmdbSearchResponse
+
+    @GET("discover/tv")
+    suspend fun discoverTvByCompany(
+        @Query("with_companies") companyId: Long,
+        @Query("sort_by") sortBy: String = "popularity.desc",
+        @Query("language") language: String = "pl-PL",
+        @Query("page") page: Int = 1
+    ): TmdbSearchResponse
 }
