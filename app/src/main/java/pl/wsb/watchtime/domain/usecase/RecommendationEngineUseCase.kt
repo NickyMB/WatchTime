@@ -35,7 +35,8 @@ class RecommendationEngineUseCase(
      */
     suspend fun getRecommendations(
         extraExcludedIds: Set<Long> = emptySet(),
-        dislikedGenreCounts: Map<Int, Int> = emptyMap()
+        dislikedGenreCounts: Map<Int, Int> = emptyMap(),
+        page: Int = 1
     ): List<TmdbSearchResult> {
         return try {
             val watchedRecords = watchRecordDao.getAllRecordsDirect()
@@ -58,29 +59,34 @@ class RecommendationEngineUseCase(
                 seeds = watchedTv.take(6),
                 mediaType = "tv",
                 excludedIds = excludedIds,
-                dislikedGenreCounts = dislikedGenreCounts
+                dislikedGenreCounts = dislikedGenreCounts,
+                page = page
             )
             val movieRecs = buildRichRecommendations(
                 seeds = watchedMovies.take(6),
                 mediaType = "movie",
                 excludedIds = excludedIds,
-                dislikedGenreCounts = dislikedGenreCounts
+                dislikedGenreCounts = dislikedGenreCounts,
+                page = page
             )
 
             val hardBlockedGenres = dislikedGenreCounts.filterValues { it >= 5 }.keys
+            val withoutQuery = hardBlockedGenres.takeIf { it.isNotEmpty() }?.joinToString(",")
 
-            // Jeśli dla któregoś typu brak jeszcze obejrzanych pozycji, uzupełnij trendami (wykluczając obejrzane i odrzucone gatunki)
+            // Zawsze dociągaj kolejne strony (trending + popularne discover z without_genres),
+            // dzięki czemu talia kart nigdy się nie kończy!
             val combined = (tvRecs + movieRecs).toMutableList()
             val seenIds = combined.map { it.id }.toMutableSet()
 
-            if (tvRecs.size < 4 || movieRecs.size < 4) {
+            if (combined.size < 16) {
                 try {
-                    val trending = tmdbApiService.getTrendingWeekly().results
+                    val trending = tmdbApiService.getTrendingWeekly(page = page).results
                     for (item in trending) {
                         val type = item.effectiveMediaType
                         val hasBlockedGenre = item.genreIds.orEmpty().any { it in hardBlockedGenres }
                         if ((type == "tv" || type == "movie") &&
                             !hasBlockedGenre &&
+                            !item.posterPath.isNullOrBlank() &&
                             item.id !in excludedIds &&
                             seenIds.add(item.id)
                         ) {
@@ -92,9 +98,52 @@ class RecommendationEngineUseCase(
                 }
             }
 
+            // Gwarancja nieskończonych nowych kart dla Seriali i Filmów na kolejnych stronach (page = 1, 2, 3, ...)
+            if (combined.count { it.effectiveMediaType == "tv" } < 8) {
+                try {
+                    val popularTv = tmdbApiService.discoverTvByGenres(
+                        genreIds = "",
+                        withoutGenres = withoutQuery,
+                        page = page
+                    ).results
+                    for (item in popularTv) {
+                        if (!item.posterPath.isNullOrBlank() &&
+                            item.id !in excludedIds &&
+                            item.genreIds.orEmpty().none { it in hardBlockedGenres } &&
+                            seenIds.add(item.id)
+                        ) {
+                            combined.add(item.copy(mediaType = "tv"))
+                        }
+                    }
+                } catch (_: Exception) {
+                    // offline
+                }
+            }
+
+            if (combined.count { it.effectiveMediaType == "movie" } < 8) {
+                try {
+                    val popularMovies = tmdbApiService.discoverMoviesByGenres(
+                        genreIds = "",
+                        withoutGenres = withoutQuery,
+                        page = page
+                    ).results
+                    for (item in popularMovies) {
+                        if (!item.posterPath.isNullOrBlank() &&
+                            item.id !in excludedIds &&
+                            item.genreIds.orEmpty().none { it in hardBlockedGenres } &&
+                            seenIds.add(item.id)
+                        ) {
+                            combined.add(item.copy(mediaType = "movie"))
+                        }
+                    }
+                } catch (_: Exception) {
+                    // offline
+                }
+            }
+
             combined.filter { item ->
                 item.id !in excludedIds && item.genreIds.orEmpty().none { it in hardBlockedGenres }
-            }.take(28)
+            }.take(32)
         } catch (_: Exception) {
             emptyList()
         }
@@ -218,7 +267,8 @@ class RecommendationEngineUseCase(
         seeds: List<MediaEntity>,
         mediaType: String,
         excludedIds: Set<Long>,
-        dislikedGenreCounts: Map<Int, Int> = emptyMap()
+        dislikedGenreCounts: Map<Int, Int> = emptyMap(),
+        page: Int = 1
     ): List<TmdbSearchResult> {
         if (seeds.isEmpty()) return emptyList()
 
@@ -293,25 +343,27 @@ class RecommendationEngineUseCase(
             }
         }
 
-        // A. Rekomendacje na bazie ulubionych aktorów i wykonawców/twórców (person/{id}/combined_credits)
-        val topPeopleIds = (
-            actorScores.values.sortedByDescending { it.weight }.take(3).map { it.id } +
-                creatorScores.values.sortedByDescending { it.weight }.take(2).map { it.id }
-            ).distinct()
+        // A. Rekomendacje na bazie ulubionych aktorów i wykonawców/twórców (tylko na stronie 1 – na kolejnych stronach paginujemy discover)
+        if (page == 1) {
+            val topPeopleIds = (
+                actorScores.values.sortedByDescending { it.weight }.take(3).map { it.id } +
+                    creatorScores.values.sortedByDescending { it.weight }.take(2).map { it.id }
+                ).distinct()
 
-        for (personId in topPeopleIds) {
-            try {
-                val combined = tmdbApiService.getPersonCombinedCredits(personId)
-                val personTitles = (combined.cast + combined.crew)
-                    .filter { it.effectiveMediaType == mediaType && it.id !in excludedIds }
-                    .distinctBy { it.id }
-                    .sortedByDescending { it.voteAverage ?: 0.0 }
-                    .take(6)
-                for (item in personTitles) {
-                    addCandidate(item, bonus = 4.5)
+            for (personId in topPeopleIds) {
+                try {
+                    val combined = tmdbApiService.getPersonCombinedCredits(personId)
+                    val personTitles = (combined.cast + combined.crew)
+                        .filter { it.effectiveMediaType == mediaType && it.id !in excludedIds }
+                        .distinctBy { it.id }
+                        .sortedByDescending { it.voteAverage ?: 0.0 }
+                        .take(6)
+                    for (item in personTitles) {
+                        addCandidate(item, bonus = 4.5)
+                    }
+                } catch (_: Exception) {
+                    // ignoruj pojedynczy błąd
                 }
-            } catch (_: Exception) {
-                // ignoruj pojedynczy błąd
             }
         }
 
@@ -327,11 +379,11 @@ class RecommendationEngineUseCase(
                 val genreQuery = topGenreIds.joinToString("|")
                 val withoutQuery = blockedGenres.takeIf { it.isNotEmpty() }?.joinToString(",")
                 val discovered = if (mediaType == "tv") {
-                    tmdbApiService.discoverTvByGenres(genreIds = genreQuery, withoutGenres = withoutQuery)
+                    tmdbApiService.discoverTvByGenres(genreIds = genreQuery, withoutGenres = withoutQuery, page = page)
                 } else {
-                    tmdbApiService.discoverMoviesByGenres(genreIds = genreQuery, withoutGenres = withoutQuery)
+                    tmdbApiService.discoverMoviesByGenres(genreIds = genreQuery, withoutGenres = withoutQuery, page = page)
                 }
-                for (item in discovered.results.take(14)) {
+                for (item in discovered.results.take(16)) {
                     addCandidate(item, bonus = 3.5)
                 }
             } catch (_: Exception) {
@@ -339,15 +391,15 @@ class RecommendationEngineUseCase(
             }
         }
 
-        // C. Bezpośrednie rekomendacje TMDB dla obejrzanych tytułów
+        // C. Bezpośrednie rekomendacje TMDB dla obejrzanych tytułów (z paginacją!)
         for (media in seeds.take(2)) {
             try {
                 val response = if (mediaType == "tv") {
-                    tmdbApiService.getTvRecommendations(media.id)
+                    tmdbApiService.getTvRecommendations(media.id, page = page)
                 } else {
-                    tmdbApiService.getMovieRecommendations(media.id)
+                    tmdbApiService.getMovieRecommendations(media.id, page = page)
                 }
-                for (item in response.results.take(8)) {
+                for (item in response.results.take(10)) {
                     addCandidate(item, bonus = 2.5)
                 }
             } catch (_: Exception) {

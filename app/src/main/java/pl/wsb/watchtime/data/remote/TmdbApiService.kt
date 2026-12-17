@@ -49,7 +49,8 @@ interface TmdbApiService {
 
     @GET("trending/all/week")
     suspend fun getTrendingWeekly(
-        @Query("language") language: String = "pl-PL"
+        @Query("language") language: String = "pl-PL",
+        @Query("page") page: Int = 1
     ): TmdbSearchResponse
 
     @GET("movie/{movie_id}/reviews")

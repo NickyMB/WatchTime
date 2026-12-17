@@ -211,9 +211,14 @@ class WatchTimeViewModel(
     private val _trendingItems = MutableStateFlow<List<TmdbSearchResult>>(emptyList())
     val trendingItems: StateFlow<List<TmdbSearchResult>> = _trendingItems.asStateFlow()
 
-    // Rekomendacje "Mogą Ci się spodobać (Seriale / Filmy)"
+    // Rekomendacje "Mogą Ci się spodobać (Seriale / Filmy)" + nieskończona kolejka kart
     private val _recommendations = MutableStateFlow<List<TmdbSearchResult>>(emptyList())
     val recommendations: StateFlow<List<TmdbSearchResult>> = _recommendations.asStateFlow()
+
+    private val _isLoadingMoreDiscovery = MutableStateFlow(false)
+    val isLoadingMoreDiscovery: StateFlow<Boolean> = _isLoadingMoreDiscovery.asStateFlow()
+
+    private var discoveryPage = 1
 
     // Profil widza (wykres kołowy: tematyki, aktorzy, wykonawcy + sugerowany wiek oglądającego)
     private val _viewerTasteProfile = MutableStateFlow(ViewerTasteProfile(isLoading = true))
@@ -914,17 +919,76 @@ class WatchTimeViewModel(
             try {
                 val excluded = syncManager.excludedRecommendationIds.value
                 val dislikedGenres = syncManager.dislikedGenreCounts.value
+                val blockedGenres = dislikedGenres.filterValues { it >= 5 }.keys
                 val recs = recommendationEngine.getRecommendations(
                     extraExcludedIds = excluded,
-                    dislikedGenreCounts = dislikedGenres
+                    dislikedGenreCounts = dislikedGenres,
+                    page = 1
                 )
-                _recommendations.value = recs
-                    .filter { it.id !in excluded }
-                    .distinctBy { it.id }
+                // Dopisuj nowe pozycje wyłącznie NA KONIEC kolejki, aby nigdy nie podmieniać aktualnej karty na wierzchu!
+                _recommendations.update { existing ->
+                    val kept = existing.filter {
+                        it.id !in excluded && it.genreIds.orEmpty().none { g -> g in blockedGenres }
+                    }
+                    val keptIds = kept.map { it.id }.toSet()
+                    val fresh = recs.filter {
+                        it.id !in excluded &&
+                            it.id !in keptIds &&
+                            it.genreIds.orEmpty().none { g -> g in blockedGenres }
+                    }
+                    (kept + fresh).distinctBy { it.id }
+                }
             } catch (_: Exception) {
-                _recommendations.value = emptyList()
+                // zachowaj obecną kolejkę
             }
             loadViewerTasteProfile()
+        }
+    }
+
+    /**
+     * Dociąga kolejną stronę proponowanych filmów i seriali w tle i dopisuje je wyłącznie na koniec talii,
+     * nie zmieniając nigdy karty aktualnie wyświetlanej na wierzchu.
+     */
+    fun loadMoreDiscoveryCards() {
+        if (_isLoadingMoreDiscovery.value) return
+        viewModelScope.launch(Dispatchers.IO) {
+            _isLoadingMoreDiscovery.value = true
+            try {
+                val excluded = syncManager.excludedRecommendationIds.value + _dismissedDiscoveryIds.value
+                val dislikedGenres = syncManager.dislikedGenreCounts.value
+                val blockedGenres = dislikedGenres.filterValues { it >= 5 }.keys
+                val existingIds = _recommendations.value.map { it.id }.toMutableSet()
+                val collectedFresh = mutableListOf<TmdbSearchResult>()
+
+                // Spróbuj do 3 kolejnych stron, aż znajdziemy nowe nieoglądane i nieodrzucone propozycje
+                repeat(3) {
+                    if (collectedFresh.size >= 12) return@repeat
+                    discoveryPage = (discoveryPage % 50) + 1
+                    val pageRecs = recommendationEngine.getRecommendations(
+                        extraExcludedIds = excluded + existingIds,
+                        dislikedGenreCounts = dislikedGenres,
+                        page = discoveryPage
+                    )
+                    for (item in pageRecs) {
+                        if (item.id !in excluded &&
+                            item.genreIds.orEmpty().none { g -> g in blockedGenres } &&
+                            existingIds.add(item.id)
+                        ) {
+                            collectedFresh.add(item)
+                        }
+                    }
+                }
+
+                if (collectedFresh.isNotEmpty()) {
+                    _recommendations.update { existing ->
+                        (existing + collectedFresh).distinctBy { it.id }
+                    }
+                }
+            } catch (_: Exception) {
+                // ignoruj błąd sieci
+            } finally {
+                _isLoadingMoreDiscovery.value = false
+            }
         }
     }
 
@@ -946,8 +1010,7 @@ class WatchTimeViewModel(
     }
 
     fun resetDiscoveryDeck() {
-        _dismissedDiscoveryIds.value = emptySet()
-        loadRecommendations()
+        loadMoreDiscoveryCards()
     }
 
     fun swipeRightAddToLibrary(item: TmdbSearchResult) {
@@ -2358,7 +2421,8 @@ class WatchTimeViewModel(
 
         val newlyBlocked = genres.any { gid -> (prevDislikes[gid] ?: 0) < 5 && (newDislikes[gid] ?: 0) >= 5 }
         if (newlyBlocked) {
-            loadRecommendations()
+            // Dociągnij nowe karty na koniec talii (bez zmieniania karty na wierzchu!)
+            loadMoreDiscoveryCards()
         }
         if (!silent) {
             _statusMessage.value = if (newlyBlocked) {

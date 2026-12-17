@@ -85,6 +85,7 @@ fun SearchScreen(
     val watchedMediaIds by viewModel.watchedMediaIds.collectAsState()
     val trendingItems by viewModel.trendingItems.collectAsState()
     val recommendations by viewModel.recommendations.collectAsState()
+    val isLoadingMoreDiscovery by viewModel.isLoadingMoreDiscovery.collectAsState()
     val libraryMedia by viewModel.libraryMedia.collectAsState()
     val dismissedDiscoveryIds by viewModel.dismissedDiscoveryIds.collectAsState()
     val excludedRecIds by viewModel.excludedRecommendationIds.collectAsState()
@@ -122,6 +123,13 @@ fun SearchScreen(
                     item.id !in dismissedDiscoveryIds &&
                     item.id !in excludedRecIds
             }
+    }
+
+    // Automatyczne dociąganie kolejnych propozycji w tle, gdy w talii zostaje mało kart (bez podmiany karty na wierzchu)
+    LaunchedEffect(discoveryDeck.size, discoveryFilter) {
+        if (discoveryDeck.size <= 6) {
+            viewModel.loadMoreDiscoveryCards()
+        }
     }
 
     val quickStudios = remember {
@@ -505,35 +513,46 @@ fun SearchScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = "Przejrzałeś wszystkie propozycje!",
+                                text = if (isLoadingMoreDiscovery) {
+                                    "Ładowanie kolejnych propozycji..."
+                                } else {
+                                    "Przejrzałeś bieżącą pulę propozycji!"
+                                },
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp
                             )
                             Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "Zmień filtr (Oba / Seriale / Filmy) lub odśwież talię kart.",
-                                color = Color(0xFF9C98A8),
-                                fontSize = 13.sp
-                            )
-                            Spacer(modifier = Modifier.height(14.dp))
-                            Button(
-                                onClick = { viewModel.resetDiscoveryDeck() },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = PurpleAccent)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Refresh,
-                                    contentDescription = null,
-                                    tint = Color.Black,
-                                    modifier = Modifier.size(18.dp)
+                            if (isLoadingMoreDiscovery) {
+                                CircularProgressIndicator(
+                                    color = PurpleAccent,
+                                    modifier = Modifier.padding(top = 12.dp).size(28.dp)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
+                            } else {
                                 Text(
-                                    text = "Odśwież propozycje",
-                                    color = Color.Black,
-                                    fontWeight = FontWeight.Bold
+                                    text = "Kliknij poniżej, aby pobrać kolejną porcję nowych filmów i seriali.",
+                                    color = Color(0xFF9C98A8),
+                                    fontSize = 13.sp
                                 )
+                                Spacer(modifier = Modifier.height(14.dp))
+                                Button(
+                                    onClick = { viewModel.loadMoreDiscoveryCards() },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = PurpleAccent)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Refresh,
+                                        contentDescription = null,
+                                        tint = Color.Black,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Załaduj kolejne propozycje",
+                                        color = Color.Black,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }
