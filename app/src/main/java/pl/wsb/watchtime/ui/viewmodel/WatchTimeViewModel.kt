@@ -6,6 +6,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -98,6 +101,7 @@ class WatchTimeViewModel(
     private val exportCsvUseCase = ExportCsvUseCase(mediaDao, watchDao, commentDao)
 
     private var autoSyncJob: Job? = null
+    private var recommendationsDebounceJob: Job? = null
     private var searchJob: Job? = null
     private val searchCache = java.util.concurrent.ConcurrentHashMap<String, List<TmdbSearchResult>>()
 
@@ -113,15 +117,20 @@ class WatchTimeViewModel(
     val recentRecords: StateFlow<List<WatchRecordEntity>> = watchDao.getAllRecords()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Lista postępu w serialach i filmach (dla ekranu Głównego)
+    // Lista postępu w serialach i filmach (dla ekranu Głównego) — O(N + M) na Dispatchers.Default
     val mediaProgressList: StateFlow<List<MediaProgressItem>> = combine(
         libraryMedia,
         recentRecords
     ) { mediaList, records ->
+        val recordsByMediaId = records.groupBy { it.mediaId }
         mediaList.map { media ->
-            val mediaRecords = records.filter { it.mediaId == media.id }
+            val mediaRecords = recordsByMediaId[media.id].orEmpty()
             val watchedCount = if (media.mediaType == "tv") {
-                mediaRecords.map { "${it.seasonNumber}-${it.episodeNumber}" }.distinct().size
+                val uniqueEpisodes = HashSet<Long>(mediaRecords.size)
+                for (r in mediaRecords) {
+                    uniqueEpisodes.add((r.seasonNumber.toLong() shl 32) or (r.episodeNumber.toLong() and 0xFFFFFFFFL))
+                }
+                uniqueEpisodes.size
             } else {
                 if (mediaRecords.isNotEmpty()) 1 else 0
             }
@@ -135,6 +144,7 @@ class WatchTimeViewModel(
             } else 0f
 
             val furthestRecord = mediaRecords
+                .asSequence()
                 .filter { it.seasonNumber > 0 }
                 .maxWithOrNull(compareBy<WatchRecordEntity> { it.seasonNumber }.thenBy { it.episodeNumber })
 
@@ -168,7 +178,9 @@ class WatchTimeViewModel(
                 lastWatchedAt = latestTimestamp
             )
         }.sortedByDescending { it.lastWatchedAt }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Wyszukiwanie (Tytuł / Kategoria / Studio)
     private val _searchQuery = MutableStateFlow("")
@@ -193,7 +205,9 @@ class WatchTimeViewModel(
 
     // Zbiór ID filmów i seriali, które użytkownik już obejrzał (do szybkiego podglądu na liście wyszukiwania)
     val watchedMediaIds: StateFlow<Set<Long>> = recentRecords
-        .map { list -> list.map { it.mediaId }.toSet() }
+        .map { list -> list.mapTo(HashSet(list.size)) { it.mediaId } as Set<Long> }
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
     private val _availableGenres = MutableStateFlow<List<TmdbGenre>>(emptyList())
@@ -241,25 +255,31 @@ class WatchTimeViewModel(
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
-    // Słupki i tabelka oglądania w miesiącach (odcinki, filmy, minuty/godziny)
+    // Słupki i tabelka oglądania w miesiącach (odcinki, filmy, minuty/godziny) — obliczane poza wątkiem głównym
     val monthlyWatchBars: StateFlow<List<MonthlyWatchBar>> = recentRecords.map { records ->
         if (records.isEmpty()) {
             emptyList()
         } else {
-            val format = SimpleDateFormat("MMM yyyy", Locale("pl", "PL"))
-            data class MonthAcc(var mins: Int = 0, var eps: Int = 0, var movies: Int = 0)
-            val monthMap = linkedMapOf<String, MonthAcc>()
-            records.sortedByDescending { it.watchedAt }.forEach { rec ->
-                val month = format.format(Date(rec.watchedAt))
-                    .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale("pl", "PL")) else it.toString() }
-                val acc = monthMap.getOrPut(month) { MonthAcc() }
+            val locale = Locale.getDefault()
+            val format = SimpleDateFormat("MMM yyyy", locale)
+            val cal = Calendar.getInstance()
+            data class MonthAcc(var mins: Int = 0, var eps: Int = 0, var movies: Int = 0, var sampleTs: Long = 0L)
+            val monthMap = HashMap<Int, MonthAcc>()
+            for (rec in records) {
+                cal.timeInMillis = rec.watchedAt
+                val ymKey = cal.get(Calendar.YEAR) * 12 + cal.get(Calendar.MONTH)
+                val acc = monthMap.getOrPut(ymKey) { MonthAcc(sampleTs = rec.watchedAt) }
                 acc.mins += rec.durationMinutes
                 if (rec.seasonNumber > 0) acc.eps += 1 else acc.movies += 1
             }
 
-            val entries = monthMap.entries.take(12)
+            val entries = monthMap.entries
+                .sortedByDescending { it.key }
+                .take(12)
             val maxMin = (entries.maxOfOrNull { it.value.mins } ?: 1).coerceAtLeast(1)
-            entries.map { (month, acc) ->
+            entries.map { (_, acc) ->
+                val month = format.format(Date(acc.sampleTs))
+                    .replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
                 MonthlyWatchBar(
                     monthLabel = month,
                     minutes = acc.mins,
@@ -270,16 +290,21 @@ class WatchTimeViewModel(
                 )
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Lista ostatnich aktywności
-    val recentActivityList: StateFlow<List<RecentActivityItem>> = recentRecords.map { records ->
+    // Lista ostatnich aktywności (bez dodatkowych zapytań N+1 do Room)
+    val recentActivityList: StateFlow<List<RecentActivityItem>> = combine(
+        recentRecords,
+        libraryMedia
+    ) { records, library ->
         val dateFormat = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault())
+        val mediaById = library.associateBy { it.id }
         records
-            .sortedByDescending { it.watchedAt }
             .take(8)
             .map { rec ->
-                val media = mediaDao.getMediaByIdDirect(rec.mediaId)
+                val media = mediaById[rec.mediaId] ?: mediaDao.getMediaByIdDirect(rec.mediaId)
                 val title = if (media != null) {
                     if (media.mediaType == "tv") {
                         "${media.title} – S${rec.seasonNumber}E${rec.episodeNumber}"
@@ -295,7 +320,9 @@ class WatchTimeViewModel(
                     durationFormatted = "+${rec.durationMinutes} min"
                 )
             }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Pojedyncza ostatnia aktywność (dla kompatybilności)
     val recentActivityItem: StateFlow<RecentActivityItem?> = recentActivityList
@@ -438,7 +465,11 @@ class WatchTimeViewModel(
     }
 
     private fun scheduleAutoSync() {
-        loadRecommendations()
+        recommendationsDebounceJob?.cancel()
+        recommendationsDebounceJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(1200)
+            loadRecommendations()
+        }
         if (!syncManager.autoSyncEnabled.value) return
         autoSyncJob?.cancel()
         autoSyncJob = viewModelScope.launch(Dispatchers.IO) {
@@ -539,32 +570,40 @@ class WatchTimeViewModel(
     private suspend fun refreshLibraryMetadataFromTmdb() {
         try {
             val library = mediaDao.getLibraryMediaDirect()
-            for (item in library) {
-                try {
-                    if (item.mediaType == "tv") {
-                        val details = tmdbApi.getTvDetails(item.id)
-                        val updated = item.copy(
-                            posterPath = details.posterPath ?: item.posterPath,
-                            backdropPath = details.backdropPath ?: item.backdropPath,
-                            numberOfSeasons = details.numberOfSeasons ?: item.numberOfSeasons,
-                            numberOfEpisodes = details.numberOfEpisodes ?: item.numberOfEpisodes,
-                            overview = details.overview?.takeIf { it.isNotBlank() } ?: item.overview,
-                            voteAverage = details.voteAverage ?: item.voteAverage
-                        )
-                        mediaDao.updateMedia(updated)
-                    } else {
-                        val details = tmdbApi.getMovieDetails(item.id)
-                        val updated = item.copy(
-                            posterPath = details.posterPath ?: item.posterPath,
-                            backdropPath = details.backdropPath ?: item.backdropPath,
-                            runtimeMinutes = details.runtime ?: item.runtimeMinutes,
-                            overview = details.overview?.takeIf { it.isNotBlank() } ?: item.overview,
-                            voteAverage = details.voteAverage ?: item.voteAverage
-                        )
-                        mediaDao.updateMedia(updated)
-                    }
-                } catch (_: Exception) {
-                    // offline lub brak zmian dla pojedynczego tytułu
+            // Równoległe odświeżanie w paczkach po 6 tytułów + zapis do Room wyłącznie przy realnej zmianie
+            for (chunk in library.chunked(6)) {
+                coroutineScope {
+                    chunk.map { item ->
+                        async {
+                            try {
+                                val updated = if (item.mediaType == "tv") {
+                                    val details = tmdbApi.getTvDetails(item.id)
+                                    item.copy(
+                                        posterPath = details.posterPath ?: item.posterPath,
+                                        backdropPath = details.backdropPath ?: item.backdropPath,
+                                        numberOfSeasons = details.numberOfSeasons ?: item.numberOfSeasons,
+                                        numberOfEpisodes = details.numberOfEpisodes ?: item.numberOfEpisodes,
+                                        overview = details.overview?.takeIf { it.isNotBlank() } ?: item.overview,
+                                        voteAverage = details.voteAverage ?: item.voteAverage
+                                    )
+                                } else {
+                                    val details = tmdbApi.getMovieDetails(item.id)
+                                    item.copy(
+                                        posterPath = details.posterPath ?: item.posterPath,
+                                        backdropPath = details.backdropPath ?: item.backdropPath,
+                                        runtimeMinutes = details.runtime ?: item.runtimeMinutes,
+                                        overview = details.overview?.takeIf { it.isNotBlank() } ?: item.overview,
+                                        voteAverage = details.voteAverage ?: item.voteAverage
+                                    )
+                                }
+                                if (updated != item) {
+                                    mediaDao.updateMedia(updated)
+                                }
+                            } catch (_: Exception) {
+                                // offline lub brak zmian dla pojedynczego tytułu
+                            }
+                        }
+                    }.awaitAll()
                 }
             }
         } catch (_: Exception) {
@@ -589,8 +628,11 @@ class WatchTimeViewModel(
     private fun loadGenres() {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val movieGenres = tmdbApi.getMovieGenres().genres
-                val tvGenres = tmdbApi.getTvGenres().genres
+                val (movieGenres, tvGenres) = coroutineScope {
+                    val m = async { tmdbApi.getMovieGenres().genres }
+                    val t = async { tmdbApi.getTvGenres().genres }
+                    m.await() to t.await()
+                }
                 _availableGenres.value = (tvGenres + movieGenres)
                     .distinctBy { it.id }
                     .sortedBy { it.name }
@@ -617,13 +659,19 @@ class WatchTimeViewModel(
         searchJob = viewModelScope.launch(Dispatchers.IO) {
             _isSearching.value = true
             try {
-                val tvRes = try {
-                    tmdbApi.discoverTvByGenres(genre.id.toString()).results.map { it.copy(mediaType = "tv") }
-                } catch (_: Exception) { emptyList() }
-
-                val movieRes = try {
-                    tmdbApi.discoverMoviesByGenres(genre.id.toString()).results.map { it.copy(mediaType = "movie") }
-                } catch (_: Exception) { emptyList() }
+                val (tvRes, movieRes) = coroutineScope {
+                    val tvDef = async {
+                        try {
+                            tmdbApi.discoverTvByGenres(genre.id.toString()).results.map { it.copy(mediaType = "tv") }
+                        } catch (_: Exception) { emptyList() }
+                    }
+                    val movieDef = async {
+                        try {
+                            tmdbApi.discoverMoviesByGenres(genre.id.toString()).results.map { it.copy(mediaType = "movie") }
+                        } catch (_: Exception) { emptyList() }
+                    }
+                    tvDef.await() to movieDef.await()
+                }
 
                 // Przeplatamy seriale i filmy, sortując po ocenie/popularności
                 val merged = mutableListOf<TmdbSearchResult>()
@@ -652,13 +700,19 @@ class WatchTimeViewModel(
         searchJob = viewModelScope.launch(Dispatchers.IO) {
             _isSearching.value = true
             try {
-                val movies = try {
-                    tmdbApi.discoverMoviesByCompany(studio.id).results.map { it.copy(mediaType = "movie") }
-                } catch (_: Exception) { emptyList() }
-
-                val tv = try {
-                    tmdbApi.discoverTvByCompany(studio.id).results.map { it.copy(mediaType = "tv") }
-                } catch (_: Exception) { emptyList() }
+                val (movies, tv) = coroutineScope {
+                    val movieDef = async {
+                        try {
+                            tmdbApi.discoverMoviesByCompany(studio.id).results.map { it.copy(mediaType = "movie") }
+                        } catch (_: Exception) { emptyList() }
+                    }
+                    val tvDef = async {
+                        try {
+                            tmdbApi.discoverTvByCompany(studio.id).results.map { it.copy(mediaType = "tv") }
+                        } catch (_: Exception) { emptyList() }
+                    }
+                    movieDef.await() to tvDef.await()
+                }
 
                 val merged = mutableListOf<TmdbSearchResult>()
                 val maxSize = maxOf(movies.size, tv.size)
@@ -697,12 +751,19 @@ class WatchTimeViewModel(
                         if (companies.isNotEmpty()) {
                             val top = companies.first()
                             _selectedStudio.value = top
-                            val movies = try {
-                                tmdbApi.discoverMoviesByCompany(top.id).results.map { it.copy(mediaType = "movie") }
-                            } catch (_: Exception) { emptyList() }
-                            val tv = try {
-                                tmdbApi.discoverTvByCompany(top.id).results.map { it.copy(mediaType = "tv") }
-                            } catch (_: Exception) { emptyList() }
+                            val (movies, tv) = coroutineScope {
+                                val movieDef = async {
+                                    try {
+                                        tmdbApi.discoverMoviesByCompany(top.id).results.map { it.copy(mediaType = "movie") }
+                                    } catch (_: Exception) { emptyList() }
+                                }
+                                val tvDef = async {
+                                    try {
+                                        tmdbApi.discoverTvByCompany(top.id).results.map { it.copy(mediaType = "tv") }
+                                    } catch (_: Exception) { emptyList() }
+                                }
+                                movieDef.await() to tvDef.await()
+                            }
                             val merged = mutableListOf<TmdbSearchResult>()
                             val maxSize = maxOf(movies.size, tv.size)
                             for (i in 0 until maxSize) {
@@ -799,12 +860,19 @@ class WatchTimeViewModel(
                             _hasMoreSearchPages.value = false
                             return@launch
                         }
-                        val tvResp = try {
-                            tmdbApi.discoverTvByGenres(genre.id.toString(), page = nextPage)
-                        } catch (_: Exception) { null }
-                        val movieResp = try {
-                            tmdbApi.discoverMoviesByGenres(genre.id.toString(), page = nextPage)
-                        } catch (_: Exception) { null }
+                        val (tvResp, movieResp) = coroutineScope {
+                            val tvDef = async {
+                                try {
+                                    tmdbApi.discoverTvByGenres(genre.id.toString(), page = nextPage)
+                                } catch (_: Exception) { null }
+                            }
+                            val movieDef = async {
+                                try {
+                                    tmdbApi.discoverMoviesByGenres(genre.id.toString(), page = nextPage)
+                                } catch (_: Exception) { null }
+                            }
+                            tvDef.await() to movieDef.await()
+                        }
                         val tvRes = tvResp?.results.orEmpty().map { it.copy(mediaType = "tv") }
                         val movieRes = movieResp?.results.orEmpty().map { it.copy(mediaType = "movie") }
                         val merged = mutableListOf<TmdbSearchResult>()
@@ -822,12 +890,19 @@ class WatchTimeViewModel(
                             _hasMoreSearchPages.value = false
                             return@launch
                         }
-                        val tvResp = try {
-                            tmdbApi.discoverTvByCompany(studio.id, page = nextPage)
-                        } catch (_: Exception) { null }
-                        val movieResp = try {
-                            tmdbApi.discoverMoviesByCompany(studio.id, page = nextPage)
-                        } catch (_: Exception) { null }
+                        val (tvResp, movieResp) = coroutineScope {
+                            val tvDef = async {
+                                try {
+                                    tmdbApi.discoverTvByCompany(studio.id, page = nextPage)
+                                } catch (_: Exception) { null }
+                            }
+                            val movieDef = async {
+                                try {
+                                    tmdbApi.discoverMoviesByCompany(studio.id, page = nextPage)
+                                } catch (_: Exception) { null }
+                            }
+                            tvDef.await() to movieDef.await()
+                        }
                         val tvRes = tvResp?.results.orEmpty().map { it.copy(mediaType = "tv") }
                         val movieRes = movieResp?.results.orEmpty().map { it.copy(mediaType = "movie") }
                         val merged = mutableListOf<TmdbSearchResult>()
@@ -1239,43 +1314,54 @@ class WatchTimeViewModel(
                     }
                 }
 
-                for (show in libraryTv) {
-                    try {
-                        val tvDetails = tmdbApi.getTvDetails(show.id)
-                        val airTimeHint = estimatePolishAirTimeHint(tvDetails)
-                        val defaultRuntime = tvDetails.episodeRunTime?.firstOrNull { it > 0 }
-                            ?: show.runtimeMinutes.takeIf { it > 0 }
-                            ?: 45
-                        val latestSeason = tvDetails.numberOfSeasons ?: show.numberOfSeasons
-                        if (latestSeason > 0) {
-                            val season = tmdbApi.getTvSeasonDetails(show.id, latestSeason)
-                            season.episodes.forEach { ep ->
-                                val airDate = ep.airDate
-                                if (!airDate.isNullOrBlank()) {
-                                    val parsed = try { isoFormat.parse(airDate) } catch (_: Exception) { null }
-                                    if (parsed != null && parsed.time >= todayMillis - TimeUnit.DAYS.toMillis(1)) {
-                                        val code = "S${ep.seasonNumber}E${ep.episodeNumber}"
-                                        val titleSuffix = if (ep.name.isNotBlank()) " – ${ep.name}" else ""
-                                        val epMinutes = ep.runtime?.takeIf { it > 0 } ?: defaultRuntime
-                                        collected.add(
-                                            airDate to UpcomingEpisodeCardItem(
-                                                mediaId = show.id,
-                                                showTitle = show.title,
-                                                episodeCodeAndTitle = "$code$titleSuffix",
-                                                timeBadge = "$epMinutes min",
-                                                airTimeHint = airTimeHint,
-                                                stillPath = ep.stillPath ?: tvDetails.backdropPath,
-                                                posterPath = tvDetails.posterPath ?: show.posterPath,
-                                                airDateIso = airDate
-                                            )
-                                        )
+                // Równoległe pobieranie nadchodzących odcinków dla obserwowanych seriali (paczki po 6)
+                for (chunk in libraryTv.chunked(6)) {
+                    val chunkResults = coroutineScope {
+                        chunk.map { show ->
+                            async {
+                                val localIso = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                                val showItems = mutableListOf<Pair<String, UpcomingEpisodeCardItem>>()
+                                try {
+                                    val tvDetails = tmdbApi.getTvDetails(show.id)
+                                    val airTimeHint = estimatePolishAirTimeHint(tvDetails)
+                                    val defaultRuntime = tvDetails.episodeRunTime?.firstOrNull { it > 0 }
+                                        ?: show.runtimeMinutes.takeIf { it > 0 }
+                                        ?: 45
+                                    val latestSeason = tvDetails.numberOfSeasons ?: show.numberOfSeasons
+                                    if (latestSeason > 0) {
+                                        val season = tmdbApi.getTvSeasonDetails(show.id, latestSeason)
+                                        season.episodes.forEach { ep ->
+                                            val airDate = ep.airDate
+                                            if (!airDate.isNullOrBlank()) {
+                                                val parsed = try { localIso.parse(airDate) } catch (_: Exception) { null }
+                                                if (parsed != null && parsed.time >= todayMillis - TimeUnit.DAYS.toMillis(1)) {
+                                                    val code = "S${ep.seasonNumber}E${ep.episodeNumber}"
+                                                    val titleSuffix = if (ep.name.isNotBlank()) " – ${ep.name}" else ""
+                                                    val epMinutes = ep.runtime?.takeIf { it > 0 } ?: defaultRuntime
+                                                    showItems.add(
+                                                        airDate to UpcomingEpisodeCardItem(
+                                                            mediaId = show.id,
+                                                            showTitle = show.title,
+                                                            episodeCodeAndTitle = "$code$titleSuffix",
+                                                            timeBadge = "$epMinutes min",
+                                                            airTimeHint = airTimeHint,
+                                                            stillPath = ep.stillPath ?: tvDetails.backdropPath,
+                                                            posterPath = tvDetails.posterPath ?: show.posterPath,
+                                                            airDateIso = airDate
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
+                                } catch (_: Exception) {
+                                    // ignoruj pojedynczy serial
                                 }
+                                showItems
                             }
-                        }
-                    } catch (_: Exception) {
-                        // ignoruj pojedynczy serial
+                        }.awaitAll()
                     }
+                    chunkResults.forEach { collected.addAll(it) }
                 }
             } catch (_: Exception) {
                 // brak sieci
@@ -1407,7 +1493,7 @@ class WatchTimeViewModel(
                     }
                 }
 
-                val records = watchDao.getAllRecordsDirect().filter { it.mediaId == mediaId }
+                val records = watchDao.getRecordsForMediaDirect(mediaId)
                 val maxSeasons = local.numberOfSeasons.coerceAtLeast(1)
 
                 var targetSeason = if (!isMovie) {
@@ -1421,8 +1507,17 @@ class WatchTimeViewModel(
                 var watchedEpisodes = emptySet<Int>()
                 var isSeasonFullyWatched = false
 
+                // Pobieraj listę odcinków i komentarze równolegle
+                val (initialEpisodes, comments) = coroutineScope {
+                    val epDef = async {
+                        if (!isMovie) loadSeasonEpisodesOrFallback(local, targetSeason) else emptyList()
+                    }
+                    val comDef = async { fetchCombinedComments(mediaId, isMovie) }
+                    epDef.await() to comDef.await()
+                }
+
                 if (!isMovie) {
-                    episodes = loadSeasonEpisodesOrFallback(local, targetSeason)
+                    episodes = initialEpisodes
                     watchedEpisodes = records.filter { it.seasonNumber == targetSeason }.map { it.episodeNumber }.toSet()
                     isSeasonFullyWatched = episodes.isNotEmpty() && watchedEpisodes.containsAll(episodes.map { it.episodeNumber })
 
@@ -1434,8 +1529,6 @@ class WatchTimeViewModel(
                         isSeasonFullyWatched = episodes.isNotEmpty() && watchedEpisodes.containsAll(episodes.map { it.episodeNumber })
                     }
                 }
-
-                val comments = fetchCombinedComments(mediaId, isMovie)
                 val localRatings = comments.filter { !it.isFromTmdb && it.rating != null }.mapNotNull { it.rating }
                 val avgRating = if (localRatings.isNotEmpty()) localRatings.average() else null
                 val movieWatchCount = records.count { it.seasonNumber == 0 && it.episodeNumber == 0 }
@@ -1597,7 +1690,7 @@ class WatchTimeViewModel(
                 )
             }
             val episodes = loadSeasonEpisodesOrFallback(media, seasonNumber)
-            val records = watchDao.getAllRecordsDirect().filter { it.mediaId == media.id && it.seasonNumber == seasonNumber }
+            val records = watchDao.getRecordsForSeasonDirect(media.id, seasonNumber)
             val watchedEpisodes = records.map { it.episodeNumber }.toSet()
             val isFullyWatched = episodes.isNotEmpty() && watchedEpisodes.containsAll(episodes.map { it.episodeNumber })
             val seasonRewatchCount = computeSeasonRewatchCount(records, episodes)
@@ -1666,7 +1759,7 @@ class WatchTimeViewModel(
                 )
             }
 
-            val updatedRecords = watchDao.getAllRecordsDirect().filter { it.mediaId == media.id && it.seasonNumber == season }
+            val updatedRecords = watchDao.getRecordsForSeasonDirect(media.id, season)
             val updatedWatched = updatedRecords.map { it.episodeNumber }.toSet()
             val isFullyWatched = current.seasonEpisodes.isNotEmpty() && updatedWatched.containsAll(current.seasonEpisodes.map { it.episodeNumber })
 
@@ -1718,7 +1811,7 @@ class WatchTimeViewModel(
                 )
             }
 
-            val updatedRecords = watchDao.getAllRecordsDirect().filter { it.mediaId == media.id && it.seasonNumber == season }
+            val updatedRecords = watchDao.getRecordsForSeasonDirect(media.id, season)
             val updatedWatched = updatedRecords.map { it.episodeNumber }.toSet()
             val updatedMedia = if (watched && !media.inLibrary) media.copy(inLibrary = true) else media
             val rewatchCount = computeSeasonRewatchCount(updatedRecords, current.seasonEpisodes)
@@ -1762,7 +1855,7 @@ class WatchTimeViewModel(
                 fallbackDurationMinutes = media.runtimeMinutes
             )
 
-            val updatedRecords = watchDao.getAllRecordsDirect().filter { it.mediaId == media.id && it.seasonNumber == season }
+            val updatedRecords = watchDao.getRecordsForSeasonDirect(media.id, season)
             val updatedWatched = updatedRecords.map { it.episodeNumber }.toSet()
             val rewatchCount = computeSeasonRewatchCount(updatedRecords, current.seasonEpisodes)
 
@@ -1852,7 +1945,7 @@ class WatchTimeViewModel(
 
                 watchDao.insertRecords(recordsToInsert)
 
-                val allMediaRecords = watchDao.getAllRecordsDirect().filter { it.mediaId == media.id }
+                val allMediaRecords = watchDao.getRecordsForMediaDirect(media.id)
                 val totalEpsForCount = recordsToInsert.size.coerceAtLeast(media.numberOfEpisodes.coerceAtLeast(1))
                 val newSeriesCount = allMediaRecords.count { it.seasonNumber > 0 } / totalEpsForCount
 
@@ -1909,8 +2002,8 @@ class WatchTimeViewModel(
                 )
             }
 
-            val updatedCount = watchDao.getAllRecordsDirect()
-                .count { it.mediaId == media.id && it.seasonNumber == 0 && it.episodeNumber == 0 }
+            val updatedCount = watchDao.getRecordsForMediaDirect(media.id)
+                .count { it.seasonNumber == 0 && it.episodeNumber == 0 }
 
             _selectedMediaState.update {
                 it.copy(
@@ -1949,8 +2042,8 @@ class WatchTimeViewModel(
                     durationMinutes = media.runtimeMinutes
                 )
             )
-            val updatedCount = watchDao.getAllRecordsDirect()
-                .count { it.mediaId == media.id && it.seasonNumber == 0 && it.episodeNumber == 0 }
+            val updatedCount = watchDao.getRecordsForMediaDirect(media.id)
+                .count { it.seasonNumber == 0 && it.episodeNumber == 0 }
 
             _selectedMediaState.update {
                 it.copy(
@@ -2620,7 +2713,7 @@ class WatchTimeViewModel(
         } else if (action == "right") {
             viewModelScope.launch(Dispatchers.IO) {
                 val existing = mediaDao.getMediaByIdDirect(item.id)
-                val hasRecords = watchDao.getAllRecordsDirect().any { it.mediaId == item.id }
+                val hasRecords = watchDao.getRecordsForMediaDirect(item.id).isNotEmpty()
                 if (existing != null && existing.inLibrary && !hasRecords) {
                     mediaDao.updateMedia(existing.copy(inLibrary = false))
                 }

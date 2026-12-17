@@ -15,8 +15,14 @@ interface WatchRecordDao {
     @Query("SELECT * FROM watch_records WHERE mediaId = :mediaId")
     fun getRecordsForMedia(mediaId: Long): Flow<List<WatchRecordEntity>>
 
+    @Query("SELECT * FROM watch_records WHERE mediaId = :mediaId")
+    suspend fun getRecordsForMediaDirect(mediaId: Long): List<WatchRecordEntity>
+
     @Query("SELECT * FROM watch_records WHERE mediaId = :mediaId AND seasonNumber = :seasonNumber")
     fun getRecordsForSeason(mediaId: Long, seasonNumber: Int): Flow<List<WatchRecordEntity>>
+
+    @Query("SELECT * FROM watch_records WHERE mediaId = :mediaId AND seasonNumber = :seasonNumber")
+    suspend fun getRecordsForSeasonDirect(mediaId: Long, seasonNumber: Int): List<WatchRecordEntity>
 
     @Query("SELECT * FROM watch_records WHERE mediaId = :mediaId AND seasonNumber = :seasonNumber AND episodeNumber = :episodeNumber LIMIT 1")
     suspend fun getRecord(mediaId: Long, seasonNumber: Int, episodeNumber: Int): WatchRecordEntity?

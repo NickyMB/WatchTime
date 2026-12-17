@@ -284,7 +284,7 @@ fun HomeScreen(
             }
         } else if (isGridView) {
             val rows = filteredItems.chunked(3)
-            items(rows) { rowItems ->
+            items(rows, key = { row -> row.joinToString("_") { "${it.media.id}_${it.media.mediaType}" } }) { rowItems ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

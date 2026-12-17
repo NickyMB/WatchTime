@@ -1,5 +1,8 @@
 package pl.wsb.watchtime.domain.usecase
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import pl.wsb.watchtime.data.local.dao.MediaDao
 import pl.wsb.watchtime.data.local.dao.WatchRecordDao
 import pl.wsb.watchtime.data.local.entity.MediaEntity
@@ -45,23 +48,28 @@ class RecommendationEngineUseCase(
             val watchedRecords = watchRecordDao.getAllRecordsDirect()
             val watchCountByMedia = watchedRecords.groupingBy { it.mediaId }.eachCount()
             val watchedIds = watchCountByMedia.keys
-            val libraryIds = mediaDao.getLibraryMediaDirect().map { it.id }.toSet()
+            val allMediaList = mediaDao.getAllMediaDirect()
+            val mediaById = allMediaList.associateBy { it.id }
+            val libraryIds = allMediaList.asSequence().filter { it.inLibrary }.map { it.id }.toSet()
             val excludedIds = (watchedIds + libraryIds + extraExcludedIds).toMutableSet()
 
             val watchedTv = mutableListOf<MediaEntity>()
             val watchedMovies = mutableListOf<MediaEntity>()
             for (id in watchedIds.sortedByDescending { watchCountByMedia[it] ?: 0 }) {
-                val media = mediaDao.getMediaByIdDirect(id) ?: continue
+                val media = mediaById[id] ?: continue
                 when (media.mediaType) {
                     "tv" -> watchedTv.add(media)
                     "movie" -> watchedMovies.add(media)
                 }
             }
 
-            // Zbieramy gatunki z oglądanych produkcji, aby NIGDY nie zablokować ulubionego gatunku użytkownika
-            val watchedGenreIds = mutableSetOf<Int>()
-            for (m in (watchedTv.take(6) + watchedMovies.take(6))) {
-                watchedGenreIds.addAll(getGenreIdsCached(m.id, m.mediaType))
+            // Zbieramy gatunki z oglądanych produkcji równolegle, aby NIGDY nie zablokować ulubionego gatunku użytkownika
+            val watchedGenreIds = coroutineScope {
+                (watchedTv.take(6) + watchedMovies.take(6))
+                    .map { m -> async { getGenreIdsCached(m.id, m.mediaType) } }
+                    .awaitAll()
+                    .flatten()
+                    .toSet()
             }
 
             // Blokujemy kategorię dopiero po 10 odrzuceniach (np. 10 horrorów) i tylko gdy użytkownik jej nie ogląda
@@ -71,22 +79,29 @@ class RecommendationEngineUseCase(
                 .toSet()
             val withoutQuery = hardBlockedGenres.takeIf { it.isNotEmpty() }?.joinToString(",")
 
-            val tvRecs = buildRichRecommendations(
-                seeds = watchedTv.take(6),
-                mediaType = "tv",
-                excludedIds = excludedIds,
-                dislikedGenreCounts = dislikedGenreCounts,
-                blockedGenres = hardBlockedGenres,
-                page = page
-            )
-            val movieRecs = buildRichRecommendations(
-                seeds = watchedMovies.take(6),
-                mediaType = "movie",
-                excludedIds = excludedIds,
-                dislikedGenreCounts = dislikedGenreCounts,
-                blockedGenres = hardBlockedGenres,
-                page = page
-            )
+            val (tvRecs, movieRecs) = coroutineScope {
+                val tvDeferred = async {
+                    buildRichRecommendations(
+                        seeds = watchedTv.take(6),
+                        mediaType = "tv",
+                        excludedIds = excludedIds,
+                        dislikedGenreCounts = dislikedGenreCounts,
+                        blockedGenres = hardBlockedGenres,
+                        page = page
+                    )
+                }
+                val movieDeferred = async {
+                    buildRichRecommendations(
+                        seeds = watchedMovies.take(6),
+                        mediaType = "movie",
+                        excludedIds = excludedIds,
+                        dislikedGenreCounts = dislikedGenreCounts,
+                        blockedGenres = hardBlockedGenres,
+                        page = page
+                    )
+                }
+                tvDeferred.await() to movieDeferred.await()
+            }
 
             // Zawsze dociągaj kolejne strony (przeplatając Seriale i Filmy, aby w trybie „Oba” był idealny balans)
             val combined = mutableListOf<TmdbSearchResult>()
@@ -118,59 +133,75 @@ class RecommendationEngineUseCase(
                 }
             }
 
-            // Gwarancja nieskończonych, wysokojakościowych nowych kart (vote_count >= 150, vote_average >= 6.5)
-            if (combined.count { it.effectiveMediaType == "tv" } < 8) {
-                try {
-                    val popularTv = tmdbApiService.discoverTvByGenres(
-                        genreIds = null,
-                        withoutGenres = withoutQuery,
-                        voteCountGte = 150,
-                        voteAverageGte = 6.5,
-                        page = page
-                    ).results
-                    for (item in popularTv) {
-                        if (!item.posterPath.isNullOrBlank() &&
-                            item.id !in excludedIds &&
-                            item.genreIds.orEmpty().none { it in hardBlockedGenres } &&
-                            seenIds.add(item.id)
-                        ) {
-                            combined.add(item.copy(mediaType = "tv"))
-                        }
+            // Gwarancja nieskończonych, wysokojakościowych nowych kart (równoległe dociąganie TV + Filmy)
+            val needMoreTv = combined.count { it.effectiveMediaType == "tv" } < 8
+            val needMoreMovies = combined.count { it.effectiveMediaType == "movie" } < 8
+            if (needMoreTv || needMoreMovies) {
+                val (popularTv, popularMovies) = coroutineScope {
+                    val tvDef = async {
+                        if (needMoreTv) {
+                            try {
+                                tmdbApiService.discoverTvByGenres(
+                                    genreIds = null,
+                                    withoutGenres = withoutQuery,
+                                    voteCountGte = 150,
+                                    voteAverageGte = 6.5,
+                                    page = page
+                                ).results
+                            } catch (_: Exception) {
+                                emptyList()
+                            }
+                        } else emptyList()
                     }
-                } catch (_: Exception) {
-                    // offline
+                    val movieDef = async {
+                        if (needMoreMovies) {
+                            try {
+                                tmdbApiService.discoverMoviesByGenres(
+                                    genreIds = null,
+                                    withoutGenres = withoutQuery,
+                                    voteCountGte = 200,
+                                    voteAverageGte = 6.5,
+                                    page = page
+                                ).results
+                            } catch (_: Exception) {
+                                emptyList()
+                            }
+                        } else emptyList()
+                    }
+                    tvDef.await() to movieDef.await()
                 }
-            }
-
-            if (combined.count { it.effectiveMediaType == "movie" } < 8) {
-                try {
-                    val popularMovies = tmdbApiService.discoverMoviesByGenres(
-                        genreIds = null,
-                        withoutGenres = withoutQuery,
-                        voteCountGte = 200,
-                        voteAverageGte = 6.5,
-                        page = page
-                    ).results
-                    for (item in popularMovies) {
-                        if (!item.posterPath.isNullOrBlank() &&
-                            item.id !in excludedIds &&
-                            item.genreIds.orEmpty().none { it in hardBlockedGenres } &&
-                            seenIds.add(item.id)
-                        ) {
-                            combined.add(item.copy(mediaType = "movie"))
-                        }
+                for (item in popularTv) {
+                    if (!item.posterPath.isNullOrBlank() &&
+                        item.id !in excludedIds &&
+                        item.genreIds.orEmpty().none { it in hardBlockedGenres } &&
+                        seenIds.add(item.id)
+                    ) {
+                        combined.add(item.copy(mediaType = "tv"))
                     }
-                } catch (_: Exception) {
-                    // offline
+                }
+                for (item in popularMovies) {
+                    if (!item.posterPath.isNullOrBlank() &&
+                        item.id !in excludedIds &&
+                        item.genreIds.orEmpty().none { it in hardBlockedGenres } &&
+                        seenIds.add(item.id)
+                    ) {
+                        combined.add(item.copy(mediaType = "movie"))
+                    }
                 }
             }
 
             // Ostateczny bezpiecznik: jeśli wszystkie filtry wyzerowały wynik, pobierz popularne bez without_genres
-            // (z poszanowaniem wykluczonych ID) i posortuj najmniej odrzucane na początek
             if (combined.size < 4) {
                 try {
-                    val fallbackTv = tmdbApiService.discoverTvByGenres(genreIds = null, withoutGenres = null, page = page).results
-                    val fallbackMovies = tmdbApiService.discoverMoviesByGenres(genreIds = null, withoutGenres = null, page = page).results
+                    val (fallbackTv, fallbackMovies) = coroutineScope {
+                        val tvDef = async {
+                            try { tmdbApiService.discoverTvByGenres(genreIds = null, withoutGenres = null, page = page).results } catch (_: Exception) { emptyList() }
+                        }
+                        val movieDef = async {
+                            try { tmdbApiService.discoverMoviesByGenres(genreIds = null, withoutGenres = null, page = page).results } catch (_: Exception) { emptyList() }
+                        }
+                        tvDef.await() to movieDef.await()
+                    }
                     val fallbacks = (
                         fallbackTv.map { it.copy(mediaType = "tv") } +
                             fallbackMovies.map { it.copy(mediaType = "movie") }
@@ -226,11 +257,12 @@ class RecommendationEngineUseCase(
                 )
             }
 
+            val mediaById = mediaDao.getAllMediaDirect().associateBy { it.id }
             val recordsByMedia = watchedRecords.groupBy { it.mediaId }
             val watchedMediaList = recordsByMedia.entries
                 .sortedByDescending { (_, recs) -> recs.sumOf { it.durationMinutes } }
                 .mapNotNull { (id, recs) ->
-                    mediaDao.getMediaByIdDirect(id)?.let { Triple(it, recs.size, recs.sumOf { r -> r.durationMinutes }) }
+                    mediaById[id]?.let { Triple(it, recs.size, recs.sumOf { r -> r.durationMinutes }) }
                 }
 
             if (watchedMediaList.isEmpty()) {
@@ -271,18 +303,43 @@ class RecommendationEngineUseCase(
                 }
             }
 
-            // 2. Aktorzy, wykonawcy/twórcy oraz wydawcy/studia (Netflix, Sony, HBO, Disney+, Warner Bros. itp.)
+            // 2. Aktorzy, wykonawcy/twórcy oraz wydawcy/studia (równoległe pobieranie metadanych dla top 10 tytułów)
             val actorMap = mutableMapOf<Long, WatchedPersonStats>()
             val creatorMap = mutableMapOf<Long, WatchedPersonStats>()
             val publisherWeights = mutableMapOf<String, Int>()
+            val keyJobs = setOf(
+                "Director", "Creator", "Executive Producer", "Showrunner",
+                "Original Music Composer", "Composer", "Writer", "Screenplay"
+            )
 
-            for ((media, count, _) in watchedMediaList.take(10)) {
-                val weight = (1 + (count / 6).coerceAtMost(3))
-                val publishers = getPublishersCached(media.id, media.mediaType)
-                for (pub in publishers) {
+            data class MediaMetadataBundle(
+                val weight: Int,
+                val publishers: List<String>,
+                val credits: TmdbTvCreditsResponse?,
+                val tvCreators: List<TmdbCreator>
+            )
+
+            val metadataBundles = coroutineScope {
+                watchedMediaList.take(10).map { (media, count, _) ->
+                    async {
+                        val weight = (1 + (count / 6).coerceAtMost(3))
+                        val pubDef = async { getPublishersCached(media.id, media.mediaType) }
+                        val credDef = async { getCreditsCached(media.id, media.mediaType) }
+                        val publishers = pubDef.await()
+                        val credits = credDef.await()
+                        // getPublishersCached już wypełnił tvCreatorsCache dla seriali (zero duplikatu HTTP!)
+                        val tvCreators = if (media.mediaType == "tv") getTvCreatorsCached(media.id) else emptyList()
+                        MediaMetadataBundle(weight, publishers, credits, tvCreators)
+                    }
+                }.awaitAll()
+            }
+
+            for (bundle in metadataBundles) {
+                val weight = bundle.weight
+                for (pub in bundle.publishers) {
                     publisherWeights[pub] = (publisherWeights[pub] ?: 0) + weight
                 }
-                val credits = getCreditsCached(media.id, media.mediaType)
+                val credits = bundle.credits
                 if (credits != null) {
                     credits.cast.orEmpty()
                         .sortedBy { it.order ?: 999 }
@@ -296,10 +353,6 @@ class RecommendationEngineUseCase(
                             }
                         }
 
-                    val keyJobs = setOf(
-                        "Director", "Creator", "Executive Producer", "Showrunner",
-                        "Original Music Composer", "Composer", "Writer", "Screenplay"
-                    )
                     credits.crew.orEmpty()
                         .filter { it.job in keyJobs }
                         .distinctBy { it.id }
@@ -314,14 +367,12 @@ class RecommendationEngineUseCase(
                         }
                 }
 
-                if (media.mediaType == "tv") {
-                    getTvCreatorsCached(media.id).forEach { creator ->
-                        if (creator.name.isNotBlank()) {
-                            val entry = creatorMap.getOrPut(creator.id) {
-                                WatchedPersonStats(creator.id, creator.name)
-                            }
-                            entry.weight += weight + 1
+                bundle.tvCreators.forEach { creator ->
+                    if (creator.name.isNotBlank()) {
+                        val entry = creatorMap.getOrPut(creator.id) {
+                            WatchedPersonStats(creator.id, creator.name)
                         }
+                        entry.weight += weight + 1
                     }
                 }
             }
@@ -367,16 +418,27 @@ class RecommendationEngineUseCase(
         val genreFreq = mutableMapOf<Int, Int>()
         val actorScores = mutableMapOf<Long, WatchedPersonStats>()
         val creatorScores = mutableMapOf<Long, WatchedPersonStats>()
+        val keyJobs = setOf("Director", "Creator", "Executive Producer", "Showrunner", "Original Music Composer", "Writer")
 
-        for (media in seeds) {
-            // 1. Gatunki
-            val gIds = getGenreIdsCached(media.id, mediaType)
+        // Równoległe pobieranie gatunków, obsady i twórców dla wszystkich seedów
+        val seedDetails = coroutineScope {
+            seeds.map { media ->
+                async {
+                    val gDef = async { getGenreIdsCached(media.id, mediaType) }
+                    val cDef = async { getCreditsCached(media.id, mediaType) }
+                    val gIds = gDef.await()
+                    val credits = cDef.await()
+                    val tvCreators = if (mediaType == "tv") getTvCreatorsCached(media.id) else emptyList()
+                    Triple(gIds, credits, tvCreators)
+                }
+            }.awaitAll()
+        }
+
+        for ((gIds, credits, tvCreators) in seedDetails) {
             for (gid in gIds) {
                 genreFreq[gid] = (genreFreq[gid] ?: 0) + 1
             }
 
-            // 2. Aktorzy i twórcy/wykonawcy
-            val credits = getCreditsCached(media.id, mediaType)
             credits?.cast.orEmpty()
                 .sortedBy { it.order ?: 999 }
                 .take(4)
@@ -385,7 +447,6 @@ class RecommendationEngineUseCase(
                     entry.weight += 1
                 }
 
-            val keyJobs = setOf("Director", "Creator", "Executive Producer", "Showrunner", "Original Music Composer", "Writer")
             credits?.crew.orEmpty()
                 .filter { it.job in keyJobs }
                 .distinctBy { it.id }
@@ -395,11 +456,9 @@ class RecommendationEngineUseCase(
                     entry.weight += 1
                 }
 
-            if (mediaType == "tv") {
-                getTvCreatorsCached(media.id).forEach { c ->
-                    val entry = creatorScores.getOrPut(c.id) { WatchedPersonStats(c.id, c.name) }
-                    entry.weight += 2
-                }
+            tvCreators.forEach { c ->
+                val entry = creatorScores.getOrPut(c.id) { WatchedPersonStats(c.id, c.name) }
+                entry.weight += 2
             }
         }
 
@@ -426,112 +485,119 @@ class RecommendationEngineUseCase(
             }
         }
 
-        // A. Rekomendacje na bazie ulubionych aktorów i wykonawców/twórców (tylko na stronie 1 – na kolejnych stronach paginujemy discover)
-        if (page == 1) {
-            val topPeopleIds = (
+        val topPeopleIds = if (page == 1) {
+            (
                 actorScores.values.sortedByDescending { it.weight }.take(3).map { it.id } +
                     creatorScores.values.sortedByDescending { it.weight }.take(2).map { it.id }
                 ).distinct()
+        } else emptyList()
 
-            for (personId in topPeopleIds) {
-                try {
-                    val combined = tmdbApiService.getPersonCombinedCredits(personId)
-                    val personTitles = (combined.cast + combined.crew)
-                        .filter { it.effectiveMediaType == mediaType && it.id !in excludedIds }
-                        .distinctBy { it.id }
-                        .sortedByDescending { it.voteAverage ?: 0.0 }
-                        .take(6)
-                    for (item in personTitles) {
-                        addCandidate(item, bonus = 4.5)
-                    }
-                } catch (_: Exception) {
-                    // ignoruj pojedynczy błąd
-                }
-            }
-        }
-
-        // B. Rekomendacje na bazie najczęstszych tematyk:
-        //    1) Najpierw dokładne trafienie (AND: oba główne gatunki naraz, np. Animacja + Komedia) z progiem jakości!
-        //    2) Następnie szersze dopasowanie (OR) z progiem jakości i bez zablokowanych gatunków.
         val topGenreIds = genreFreq.entries
             .filter { it.key !in blockedGenres }
             .sortedByDescending { it.value - (dislikedGenreCounts[it.key] ?: 0) }
             .take(3)
             .map { it.key }
-
         val withoutQuery = blockedGenres.takeIf { it.isNotEmpty() }?.joinToString(",")
-        if (topGenreIds.size >= 2) {
-            try {
-                val strictAndQuery = topGenreIds.take(2).joinToString(",")
-                val strictDiscovered = if (mediaType == "tv") {
-                    tmdbApiService.discoverTvByGenres(
-                        genreIds = strictAndQuery,
-                        withoutGenres = withoutQuery,
-                        voteCountGte = 120,
-                        voteAverageGte = 6.6,
-                        page = page
-                    )
-                } else {
-                    tmdbApiService.discoverMoviesByGenres(
-                        genreIds = strictAndQuery,
-                        withoutGenres = withoutQuery,
-                        voteCountGte = 150,
-                        voteAverageGte = 6.6,
-                        page = page
-                    )
-                }
-                for (item in strictDiscovered.results.take(14)) {
-                    addCandidate(item, bonus = 5.0)
-                }
-            } catch (_: Exception) {
-                // fallback do szerszego OR
-            }
-        }
 
-        if (topGenreIds.isNotEmpty()) {
-            try {
-                val genreQuery = topGenreIds.joinToString("|")
-                val discovered = if (mediaType == "tv") {
-                    tmdbApiService.discoverTvByGenres(
-                        genreIds = genreQuery,
-                        withoutGenres = withoutQuery,
-                        voteCountGte = 150,
-                        voteAverageGte = 6.5,
-                        page = page
-                    )
-                } else {
-                    tmdbApiService.discoverMoviesByGenres(
-                        genreIds = genreQuery,
-                        withoutGenres = withoutQuery,
-                        voteCountGte = 200,
-                        voteAverageGte = 6.5,
-                        page = page
-                    )
-                }
-                for (item in discovered.results.take(14)) {
-                    addCandidate(item, bonus = 3.2)
-                }
-            } catch (_: Exception) {
-                // fallback
-            }
-        }
-
-        // C. Bezpośrednie rekomendacje TMDB (collaborative filtering) dla 4 najczęściej oglądanych tytułów!
-        for ((seedIdx, media) in seeds.take(4).withIndex()) {
-            try {
-                val response = if (mediaType == "tv") {
-                    tmdbApiService.getTvRecommendations(media.id, page = page)
-                } else {
-                    tmdbApiService.getMovieRecommendations(media.id, page = page)
-                }
-                val seedWeight = (4.2 - seedIdx * 0.5).coerceAtLeast(2.2)
-                for (item in response.results.take(10)) {
-                    if ((item.voteAverage ?: 0.0) >= 6.0) {
-                        addCandidate(item, bonus = seedWeight)
+        // Równoległe wykonanie: A (aktorzy/twórcy) + B (discover AND & OR) + C (collaborative filtering dla top 4 seedów)
+        val fetchedBatches: List<Pair<List<TmdbSearchResult>, Double>> = coroutineScope {
+            val peopleJobs = topPeopleIds.map { personId ->
+                async {
+                    val titles = try {
+                        val combined = tmdbApiService.getPersonCombinedCredits(personId)
+                        (combined.cast + combined.crew)
+                            .filter { it.effectiveMediaType == mediaType && it.id !in excludedIds }
+                            .distinctBy { it.id }
+                            .sortedByDescending { it.voteAverage ?: 0.0 }
+                            .take(6)
+                    } catch (_: Exception) {
+                        emptyList()
                     }
+                    titles to 4.5
                 }
-            } catch (_: Exception) {
-                // ignoruj
+            }
+
+            val strictAndJob = async {
+                val list = if (topGenreIds.size >= 2) {
+                    try {
+                        val strictAndQuery = topGenreIds.take(2).joinToString(",")
+                        val strictDiscovered = if (mediaType == "tv") {
+                            tmdbApiService.discoverTvByGenres(
+                                genreIds = strictAndQuery,
+                                withoutGenres = withoutQuery,
+                                voteCountGte = 120,
+                                voteAverageGte = 6.6,
+                                page = page
+                            )
+                        } else {
+                            tmdbApiService.discoverMoviesByGenres(
+                                genreIds = strictAndQuery,
+                                withoutGenres = withoutQuery,
+                                voteCountGte = 150,
+                                voteAverageGte = 6.6,
+                                page = page
+                            )
+                        }
+                        strictDiscovered.results.take(14)
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                } else emptyList()
+                list to 5.0
+            }
+
+            val broadOrJob = async {
+                val list = if (topGenreIds.isNotEmpty()) {
+                    try {
+                        val genreQuery = topGenreIds.joinToString("|")
+                        val discovered = if (mediaType == "tv") {
+                            tmdbApiService.discoverTvByGenres(
+                                genreIds = genreQuery,
+                                withoutGenres = withoutQuery,
+                                voteCountGte = 150,
+                                voteAverageGte = 6.5,
+                                page = page
+                            )
+                        } else {
+                            tmdbApiService.discoverMoviesByGenres(
+                                genreIds = genreQuery,
+                                withoutGenres = withoutQuery,
+                                voteCountGte = 200,
+                                voteAverageGte = 6.5,
+                                page = page
+                            )
+                        }
+                        discovered.results.take(14)
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                } else emptyList()
+                list to 3.2
+            }
+
+            val collabJobs = seeds.take(4).mapIndexed { seedIdx, media ->
+                async {
+                    val seedWeight = (4.2 - seedIdx * 0.5).coerceAtLeast(2.2)
+                    val list = try {
+                        val response = if (mediaType == "tv") {
+                            tmdbApiService.getTvRecommendations(media.id, page = page)
+                        } else {
+                            tmdbApiService.getMovieRecommendations(media.id, page = page)
+                        }
+                        response.results.take(10).filter { (it.voteAverage ?: 0.0) >= 6.0 }
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                    list to seedWeight
+                }
+            }
+
+            (peopleJobs + listOf(strictAndJob, broadOrJob) + collabJobs).awaitAll()
+        }
+
+        for ((items, bonus) in fetchedBatches) {
+            for (item in items) {
+                addCandidate(item, bonus)
             }
         }
 

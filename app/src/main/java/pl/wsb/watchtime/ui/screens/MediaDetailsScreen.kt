@@ -430,7 +430,11 @@ fun MediaDetailsScreen(
                         state = seasonRowState,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items((1..media.numberOfSeasons.coerceAtLeast(1)).toList()) { sNum ->
+                        items(
+                            count = media.numberOfSeasons.coerceAtLeast(1),
+                            key = { idx -> "season_${idx + 1}" }
+                        ) { idx ->
+                            val sNum = idx + 1
                             FilterChip(
                                 selected = state.selectedSeasonNumber == sNum,
                                 onClick = { viewModel.selectSeason(sNum) },
@@ -1015,7 +1019,7 @@ private fun EpisodeDetailsBottomSheet(
                                 contentPadding = PaddingValues(horizontal = 16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                items(state.cast) { person ->
+                                items(state.cast, key = { "${it.name}_${it.role}" }) { person ->
                                     CastPersonCard(person = person)
                                 }
                             }
