@@ -169,6 +169,20 @@ class WatchTimeViewModel(
             }
 
             val latestTimestamp = mediaRecords.maxOfOrNull { it.watchedAt } ?: 0L
+            val singleRuntime = media.runtimeMinutes.takeIf { it > 0 }
+                ?: if (media.mediaType == "tv") 45 else 120
+            val remainingEps = if (media.mediaType == "tv") {
+                (totalEpisodes - watchedCount).coerceAtLeast(0)
+            } else {
+                if (watchedCount > 0) 0 else 1
+            }
+            val remainingMins = remainingEps * singleRuntime
+            val nextSeason = if (media.mediaType == "tv") {
+                (furthestRecord?.seasonNumber ?: 1).coerceAtLeast(1)
+            } else 0
+            val nextEp = if (media.mediaType == "tv") {
+                (furthestRecord?.episodeNumber ?: 0) + 1
+            } else 0
 
             MediaProgressItem(
                 media = media,
@@ -177,7 +191,12 @@ class WatchTimeViewModel(
                 lastWatchedText = lastText,
                 nextEpisodeText = nextText,
                 progressFraction = progressFraction,
-                lastWatchedAt = latestTimestamp
+                lastWatchedAt = latestTimestamp,
+                remainingEpisodesCount = remainingEps,
+                remainingMinutes = remainingMins,
+                singleEpisodeMinutes = singleRuntime,
+                nextSeasonNumber = nextSeason,
+                nextEpisodeNumber = nextEp
             )
         }.sortedByDescending { it.lastWatchedAt }
     }
@@ -2112,6 +2131,64 @@ class WatchTimeViewModel(
             )
             _statusMessage.value = "Oznaczono film jako obejrzany: ${media.title} (+${media.runtimeMinutes} min)"
             scheduleAutoSync()
+        }
+    }
+
+    /**
+     * Szybkie oznaczenie kolejnego odcinka serialu jako obejrzanego bezpośrednio z ekranu Głównego (ikona ✓).
+     * Jeśli bieżący sezon się skończył, automatycznie przechodzi do S(n+1)E1.
+     */
+    fun quickMarkNextEpisodeWatchedFromHome(item: MediaProgressItem) {
+        val media = item.media
+        if (media.mediaType != "tv") {
+            quickMarkMovieWatchedFromHome(media)
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                var targetSeason = item.nextSeasonNumber.coerceAtLeast(1)
+                var targetEpisode = item.nextEpisodeNumber.coerceAtLeast(1)
+                val maxSeasons = media.numberOfSeasons.coerceAtLeast(1)
+
+                var episodeSummary: TmdbEpisodeSummary? = null
+                try {
+                    val seasonEps = tmdbApi.getTvSeasonDetails(media.id, targetSeason).episodes
+                    episodeSummary = seasonEps.firstOrNull { it.episodeNumber == targetEpisode }
+                    if (episodeSummary == null && targetSeason < maxSeasons) {
+                        targetSeason += 1
+                        targetEpisode = 1
+                        val nextSeasonEps = tmdbApi.getTvSeasonDetails(media.id, targetSeason).episodes
+                        episodeSummary = nextSeasonEps.firstOrNull { it.episodeNumber == 1 }
+                    }
+                } catch (_: Exception) {
+                    // offline fallback
+                }
+
+                if (isUnreleasedDate(episodeSummary?.airDate)) {
+                    _statusMessage.value = "S${targetSeason}E${targetEpisode} nie miał jeszcze premiery (${episodeSummary?.airDate})."
+                    return@launch
+                }
+
+                val duration = episodeSummary?.runtime?.takeIf { it > 0 }
+                    ?: media.runtimeMinutes.takeIf { it > 0 }
+                    ?: 45
+                val epTitle = episodeSummary?.name?.takeIf { it.isNotBlank() } ?: "Odcinek $targetEpisode"
+
+                watchDao.insertRecord(
+                    WatchRecordEntity(
+                        mediaId = media.id,
+                        seasonNumber = targetSeason,
+                        episodeNumber = targetEpisode,
+                        episodeTitle = epTitle,
+                        watchedAt = System.currentTimeMillis(),
+                        durationMinutes = duration
+                    )
+                )
+                _statusMessage.value = "Obejrzano: ${media.title} S${targetSeason}E${targetEpisode} (+$duration min)"
+                scheduleAutoSync()
+            } catch (_: Exception) {
+                _statusMessage.value = "Nie udało się zapisać odcinka."
+            }
         }
     }
 

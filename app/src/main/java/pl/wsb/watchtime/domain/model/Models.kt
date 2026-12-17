@@ -56,6 +56,29 @@ data class WatchStats(
             }
             return parts.joinToString(" ")
         }
+
+        /**
+         * Kompaktowy format pozostałego czasu do końca serialu/filmu (np. "58 min", "5 h 1 min", "1 d. 10 h").
+         */
+        fun formatCompactRemaining(totalMin: Int, isPolish: Boolean): String {
+            if (totalMin <= 0) return "0 min"
+            val days = totalMin / MINUTES_PER_DAY
+            val afterDays = totalMin % MINUTES_PER_DAY
+            val hours = afterDays / MINUTES_PER_HOUR
+            val minutes = afterDays % MINUTES_PER_HOUR
+
+            return when {
+                days > 0 -> {
+                    val dUnit = if (isPolish) "d." else "d"
+                    val hUnit = "h"
+                    if (hours > 0) "$days $dUnit $hours $hUnit" else "$days $dUnit"
+                }
+                hours > 0 -> {
+                    if (minutes > 0) "$hours h $minutes min" else "$hours h"
+                }
+                else -> "$minutes min"
+            }
+        }
     }
 }
 
@@ -66,7 +89,12 @@ data class MediaProgressItem(
     val lastWatchedText: String?,
     val nextEpisodeText: String?,
     val progressFraction: Float,
-    val lastWatchedAt: Long = 0L
+    val lastWatchedAt: Long = 0L,
+    val remainingEpisodesCount: Int = 0,
+    val remainingMinutes: Int = 0,
+    val singleEpisodeMinutes: Int = 0,
+    val nextSeasonNumber: Int = 1,
+    val nextEpisodeNumber: Int = 1
 )
 
 data class UpcomingGroup(

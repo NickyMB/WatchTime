@@ -38,6 +38,10 @@
     <string name="home_empty_series">Brak seriali w tej kategorii. Dodaj je w zakładce Szukaj.</string>
     <string name="home_empty_movies">Brak filmów w tej kategorii. Dodaj je w zakładce Szukaj.</string>
     <string name="home_progress_episodes">Postęp: %1$d / %2$d odcinków</string>
+    <string name="home_ep_short">odc.</string>
+    <string name="home_left_suffix">do końca</string>
+    <string name="home_completed_badge">Zakończono</string>
+    <string name="home_mark_next_watched">Oznacz następny jako obejrzany</string>
 
     <!-- Kalendarz / Nadchodzące -->
     <string name="calendar_title">Kalendarz</string>

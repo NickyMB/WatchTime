@@ -38,6 +38,10 @@
     <string name="home_empty_series">No series in this category. Add them in the Search tab.</string>
     <string name="home_empty_movies">No movies in this category. Add them in the Search tab.</string>
     <string name="home_progress_episodes">Progress: %1$d / %2$d episodes</string>
+    <string name="home_ep_short">ep.</string>
+    <string name="home_left_suffix">left</string>
+    <string name="home_completed_badge">Completed</string>
+    <string name="home_mark_next_watched">Mark next as watched</string>
 
     <!-- Calendar / Upcoming -->
     <string name="calendar_title">Calendar</string>

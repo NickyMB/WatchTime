@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material3.*
@@ -22,6 +23,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -309,8 +311,14 @@ fun HomeScreen(
                     MediaProgressCard(
                         item = item,
                         onClick = { onNavigateToMedia(item.media.id, item.media.mediaType) },
-                        onMarkMovieWatched = if (item.media.mediaType == "movie" && item.progressFraction < 1.0f) {
-                            { viewModel.quickMarkMovieWatchedFromHome(item.media) }
+                        onQuickMarkWatched = if (item.remainingEpisodesCount > 0 && item.progressFraction < 1.0f) {
+                            {
+                                if (item.media.mediaType == "movie") {
+                                    viewModel.quickMarkMovieWatchedFromHome(item.media)
+                                } else {
+                                    viewModel.quickMarkNextEpisodeWatchedFromHome(item)
+                                }
+                            }
                         } else null
                     )
                 }
@@ -401,109 +409,194 @@ fun FilterChipCustom(
 fun MediaProgressCard(
     item: MediaProgressItem,
     onClick: () -> Unit,
-    onMarkMovieWatched: (() -> Unit)? = null
+    onQuickMarkWatched: (() -> Unit)? = null
 ) {
+    val isPolish = remember { java.util.Locale.getDefault().language == "pl" }
+    val backdropUrl = TmdbClient.getImageUrl(item.media.backdropPath ?: item.media.posterPath, "w780")
+    val posterUrl = TmdbClient.getImageUrl(item.media.posterPath, "w342")
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() },
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF22202B))
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF1D1B26))
     ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
         ) {
-            val posterUrl = TmdbClient.getImageUrl(item.media.posterPath, "w342")
-            AsyncImage(
-                model = posterUrl,
-                contentDescription = item.media.title,
+            // Subtelne tło (backdrop) przenikające po prawej stronie karty
+            if (backdropUrl != null) {
+                AsyncImage(
+                    model = backdropUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alpha = 0.28f,
+                    modifier = Modifier.matchParentSize()
+                )
+            }
+            Box(
                 modifier = Modifier
-                    .size(width = 70.dp, height = 102.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF2C2938)),
-                contentScale = ContentScale.Crop
+                    .matchParentSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                Color(0xF51A1822),
+                                Color(0xDC1A1822),
+                                Color(0xB81A1822)
+                            )
+                        )
+                    )
             )
 
-            Spacer(modifier = Modifier.width(16.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.media.title,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Plakat po lewej
+                AsyncImage(
+                    model = posterUrl,
+                    contentDescription = item.media.title,
+                    modifier = Modifier
+                        .size(width = 76.dp, height = 114.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF2C2938)),
+                    contentScale = ContentScale.Crop
                 )
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.width(14.dp))
 
-                if (item.media.mediaType == "tv") {
-                    Text(
-                        text = stringResource(
-                            R.string.home_progress_episodes,
-                            item.watchedEpisodesCount,
-                            item.totalEpisodesCount
-                        ),
-                        color = Color(0xFFD5D2DF),
-                        fontSize = 14.sp
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(3.dp))
-
-                val subtitle = item.lastWatchedText ?: item.nextEpisodeText
-                if (!subtitle.isNullOrEmpty()) {
-                    Text(
-                        text = subtitle,
-                        color = Color(0xFFC8C5D4),
-                        fontSize = 14.sp,
-                        lineHeight = 19.sp
-                    )
-                }
-
-                if (item.progressFraction > 0f) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(fraction = item.progressFraction.coerceIn(0.025f, 1f))
-                                .widthIn(min = 8.dp)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(PurpleAccent)
-                        )
-                    }
-                }
-
-                if (onMarkMovieWatched != null) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Button(
-                        onClick = onMarkMovieWatched,
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = PurpleAccent,
-                            contentColor = Color.Black
-                        ),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.height(34.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CheckCircle,
-                            contentDescription = "Obejrzane",
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 114.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column {
                         Text(
-                            text = stringResource(R.string.common_watched),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
+                            text = item.media.title,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
+
+                        Spacer(modifier = Modifier.height(3.dp))
+
+                        val subtitle = if (item.media.mediaType == "tv") {
+                            if (item.remainingEpisodesCount > 0) {
+                                "S${item.nextSeasonNumber} • E${item.nextEpisodeNumber}  (${item.watchedEpisodesCount}/${item.totalEpisodesCount} ${stringResource(R.string.home_ep_short)})"
+                            } else {
+                                item.lastWatchedText ?: "${item.watchedEpisodesCount}/${item.totalEpisodesCount} ${stringResource(R.string.home_ep_short)}"
+                            }
+                        } else {
+                            item.lastWatchedText ?: item.nextEpisodeText
+                        }
+
+                        if (!subtitle.isNullOrEmpty()) {
+                            Text(
+                                text = subtitle,
+                                color = Color(0xFFBDB9CC),
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        if (item.progressFraction > 0f) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(Color(0x33FFFFFF))
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(fraction = item.progressFraction.coerceIn(0.03f, 1f))
+                                        .fillMaxHeight()
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(PurpleAccent)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Dolny pasek-pigułka: po lewej długość odcinka/filmu, po prawej ile zostało do końca + szybki przycisk ✓
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val runtimeLabel = "${item.singleEpisodeMinutes} min"
+                        val remainingLabel = if (item.remainingMinutes > 0) {
+                            val timeLeft = pl.wsb.watchtime.domain.model.WatchStats.formatCompactRemaining(
+                                item.remainingMinutes,
+                                isPolish
+                            )
+                            if (item.media.mediaType == "tv") {
+                                "${item.remainingEpisodesCount} ${stringResource(R.string.home_ep_short)} • $timeLeft"
+                            } else {
+                                "$timeLeft ${stringResource(R.string.home_left_suffix)}"
+                            }
+                        } else {
+                            stringResource(R.string.home_completed_badge)
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xCC111018))
+                                .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(50))
+                                .padding(horizontal = 11.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = runtimeLabel,
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = remainingLabel,
+                                color = if (item.remainingMinutes > 0) Color(0xFFE5E1F2) else Color(0xFF81C784),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        if (onQuickMarkWatched != null) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color(0x33BB86FC))
+                                    .border(1.dp, PurpleAccent.copy(alpha = 0.65f), RoundedCornerShape(50))
+                                    .clickable { onQuickMarkWatched() },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = stringResource(R.string.home_mark_next_watched),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
