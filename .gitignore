@@ -10,9 +10,10 @@ local.properties
 .vscode/
 *.iml
 
-# Signing keys (never commit!)
+# Signing keys & local keystore config (never commit!)
 *.jks
 *.keystore
+keystore.properties
 
 # OS files
 .DS_Store

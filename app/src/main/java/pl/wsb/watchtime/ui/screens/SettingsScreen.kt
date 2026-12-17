@@ -1,6 +1,8 @@
 package pl.wsb.watchtime.ui.screens
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import pl.wsb.watchtime.BuildConfig
 import pl.wsb.watchtime.R
 import pl.wsb.watchtime.data.notifications.NotificationHelper
 import pl.wsb.watchtime.data.sync.SyncState
@@ -555,6 +558,50 @@ fun SettingsScreen(
                             color = Color.Black,
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
+                        )
+                    }
+                }
+            }
+        }
+
+        // Karta 5: O aplikacji, licencja TMDB i Polityka prywatności (wymagane przez Google Play)
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF22202B))
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "WatchTime v${BuildConfig.VERSION_NAME}",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
+                    Text(
+                        text = "This product uses the TMDB API but is not endorsed or certified by TMDB.",
+                        color = Color(0xFF9C98A8),
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp
+                    )
+                    TextButton(
+                        onClick = {
+                            val intent = Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse("https://github.com/NickyMB/WatchTime/blob/main/PRIVACY_POLICY.md")
+                            )
+                            context.startActivity(intent)
+                        },
+                        contentPadding = PaddingValues(0.dp)
+                    ) {
+                        Text(
+                            text = "Polityka prywatności / Privacy Policy",
+                            color = PurpleAccent,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }

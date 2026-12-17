@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="database" path="." />
+        <include domain="sharedpref" path="watchtime_sync_prefs.xml" />
+        <include domain="file" path="watchtime_auto_sync.json" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="database" path="." />
+        <include domain="sharedpref" path="watchtime_sync_prefs.xml" />
+        <include domain="file" path="watchtime_auto_sync.json" />
+    </device-transfer>
+</data-extraction-rules>

@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -7,14 +9,14 @@ plugins {
 
 android {
     namespace = "pl.wsb.watchtime"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "pl.wsb.watchtime"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 5
-        versionName = "1.0.4"
+        targetSdk = 36
+        versionCode = 6
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -25,16 +27,33 @@ android {
         buildConfigField("String", "TMDB_API_KEY", "\"4e44d9029b1270a757cddc766a1bcb63\"")
     }
 
+    val keystorePropsFile = rootProject.file("keystore.properties")
+    val keystoreProps = Properties().apply {
+        if (keystorePropsFile.exists()) {
+            keystorePropsFile.inputStream().use { load(it) }
+        }
+    }
     val releaseKeystorePath = System.getenv("RELEASE_KEYSTORE_PATH")
-    val hasReleaseKeystore = !releaseKeystorePath.isNullOrBlank() && file(releaseKeystorePath).exists()
+        ?: keystoreProps.getProperty("storeFile")
+    val resolvedKeystoreFile = releaseKeystorePath?.takeIf { it.isNotBlank() }?.let { path ->
+        val f = file(path)
+        if (f.exists()) f else rootProject.file(path).takeIf { it.exists() }
+    }
+    val hasReleaseKeystore = resolvedKeystoreFile != null
 
     if (hasReleaseKeystore) {
         signingConfigs {
             create("release") {
-                storeFile = file(releaseKeystorePath!!)
-                storePassword = System.getenv("RELEASE_STORE_PASSWORD") ?: "watchtime123"
-                keyAlias = System.getenv("RELEASE_KEY_ALIAS") ?: "watchtime"
-                keyPassword = System.getenv("RELEASE_KEY_PASSWORD") ?: "watchtime123"
+                storeFile = resolvedKeystoreFile
+                storePassword = System.getenv("RELEASE_STORE_PASSWORD")
+                    ?: keystoreProps.getProperty("storePassword")
+                    ?: "watchtime123"
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+                    ?: keystoreProps.getProperty("keyAlias")
+                    ?: "watchtime"
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+                    ?: keystoreProps.getProperty("keyPassword")
+                    ?: "watchtime123"
                 enableV1Signing = true
                 enableV2Signing = true
                 enableV3Signing = true
@@ -44,7 +63,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             isDebuggable = false
             if (hasReleaseKeystore) {
                 signingConfig = signingConfigs.getByName("release")
@@ -68,7 +88,7 @@ android {
     }
     packaging {
         jniLibs {
-            useLegacyPackaging = true
+            useLegacyPackaging = false
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
@@ -77,6 +97,7 @@ android {
 }
 
 dependencies {
+    implementation("androidx.graphics:graphics-path:1.0.1")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
