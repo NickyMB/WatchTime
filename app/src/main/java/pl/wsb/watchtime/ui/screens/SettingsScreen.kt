@@ -168,7 +168,7 @@ fun SettingsScreen(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = "Konto Google i Twój nick",
+                                text = stringResource(R.string.settings_google_title),
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp
@@ -185,7 +185,7 @@ fun SettingsScreen(
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = if (googleUser != null) "Połączono" else "Niepołączono",
+                                text = if (googleUser != null) stringResource(R.string.settings_connected) else stringResource(R.string.settings_not_connected),
                                 color = if (googleUser != null) SuccessGreen else Color(0xFFB5B2C2),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -198,20 +198,20 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Text(
-                        text = "Twój nick: $userNickname",
+                        text = stringResource(R.string.settings_your_nick, userNickname),
                         color = PurpleAccent,
                         fontWeight = FontWeight.Bold,
                         fontSize = 15.sp
                     )
                     if (googleUser != null) {
                         Text(
-                            text = "Konto Google: ${googleUser?.email}",
+                            text = stringResource(R.string.settings_google_account, googleUser?.email.orEmpty()),
                             color = Color(0xFFB5B2C2),
                             fontSize = 13.sp
                         )
                     } else {
                         Text(
-                            text = "Wybierz konto Google z telefonu, aby ustawić swój nick z konta Google i włączyć synchronizację kopii zapasowej.",
+                            text = stringResource(R.string.settings_google_desc),
                             color = Color(0xFFB5B2C2),
                             fontSize = 13.sp,
                             lineHeight = 19.sp
@@ -242,7 +242,7 @@ fun SettingsScreen(
                             colors = ButtonDefaults.buttonColors(containerColor = PurpleAccent)
                         ) {
                             Text(
-                                text = if (googleUser != null) "Zmień konto" else "Połącz z Google",
+                                text = if (googleUser != null) stringResource(R.string.settings_google_change) else stringResource(R.string.settings_google_connect),
                                 color = Color.Black,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp
@@ -264,7 +264,7 @@ fun SettingsScreen(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Synchronizuj",
+                                    text = stringResource(R.string.common_sync),
                                     color = PurpleAccent,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp
@@ -279,7 +279,7 @@ fun SettingsScreen(
                             onClick = { viewModel.disconnectGoogleAccount() },
                             modifier = Modifier.align(Alignment.End)
                         ) {
-                            Text("Odłącz konto Google", color = Color(0xFF9C98A8), fontSize = 12.sp)
+                            Text(stringResource(R.string.settings_google_disconnect), color = Color(0xFF9C98A8), fontSize = 12.sp)
                         }
                     }
                 }
@@ -484,7 +484,7 @@ fun SettingsScreen(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = "Automatyczna synchronizacja",
+                                text = stringResource(R.string.settings_auto_sync_title),
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp,
@@ -501,7 +501,7 @@ fun SettingsScreen(
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = "Zawsze aktywna",
+                                text = stringResource(R.string.settings_always_active),
                                 color = SuccessGreen,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -514,7 +514,7 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Text(
-                        text = "Kopia zapasowa Twoich seriali, filmów i postępu tworzy się zawsze automatycznie w tle po każdej zmianie (Android / Google Auto Backup).",
+                        text = stringResource(R.string.settings_auto_sync_desc),
                         color = Color(0xFFB5B2C2),
                         fontSize = 14.sp,
                         lineHeight = 20.sp
@@ -972,7 +972,7 @@ fun SettingsScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Sprawdź aktualizacje (GitHub)", fontWeight = FontWeight.SemiBold)
+                                Text(stringResource(R.string.settings_check_updates), fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -1032,16 +1032,16 @@ fun SettingsScreen(
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
                                 Text(
-                                    text = "Wyłączone z proponowanych (${excludedRecommendations.size})",
+                                    text = stringResource(R.string.settings_excluded_title, excludedRecommendations.size),
                                     color = Color.White,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 15.sp
                                 )
                                 Text(
                                     text = if (excludedRecommendations.isEmpty()) {
-                                        "Brak wyłączonych tytułów"
+                                        stringResource(R.string.settings_excluded_empty)
                                     } else {
-                                        if (showExcludedList) "Kliknij, aby zwinąć listę" else "Kliknij, aby zobaczyć i przywrócić"
+                                        if (showExcludedList) stringResource(R.string.settings_excluded_collapse) else stringResource(R.string.settings_excluded_expand)
                                     },
                                     color = Color(0xFF9C98A8),
                                     fontSize = 12.sp

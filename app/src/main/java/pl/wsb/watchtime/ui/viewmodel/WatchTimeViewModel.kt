@@ -2556,11 +2556,17 @@ class WatchTimeViewModel(
             inLibrary = if (newPaused) true else current.inLibrary
         )
         viewModelScope.launch(Dispatchers.IO) {
-            mediaDao.updateMedia(updated)
+            val existing = mediaDao.getMediaByIdDirect(updated.id)
+            if (existing == null) {
+                mediaDao.insertMedia(updated)
+            } else {
+                mediaDao.updateMedia(updated)
+            }
             _selectedMediaState.update { it.copy(mediaEntity = updated) }
             scheduleAutoSync()
+            loadCalendarUpcoming()
             _statusMessage.value = if (newPaused) {
-                "Wstrzymano oglądanie: ${updated.title} (ukryto ze strony głównej)"
+                "Wstrzymano oglądanie: ${updated.title}"
             } else {
                 "Wznowiono oglądanie: ${updated.title}"
             }

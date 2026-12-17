@@ -109,7 +109,7 @@ fun HomeScreen(
             },
             text = {
                 Text(
-                    text = "Czy chcesz wyłączyć ten tytuł z proponowanych? Zawsze możesz go później przywrócić w Ustawieniach.",
+                    text = stringResource(R.string.rec_exclude_dialog_text),
                     fontSize = 14.sp
                 )
             },
@@ -121,12 +121,12 @@ fun HomeScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF6B81))
                 ) {
-                    Text("Nie proponuj", color = Color.Black, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.rec_exclude_confirm), color = Color.Black, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { recToExcludeDialog = null }) {
-                    Text("Anuluj", color = Color(0xFFB5B2C2))
+                    Text(stringResource(R.string.common_cancel), color = Color(0xFFB5B2C2))
                 }
             }
         )
@@ -245,7 +245,7 @@ fun HomeScreen(
                 }
                 item {
                     FilterChipCustom(
-                        label = "Nadchodzące",
+                        label = stringResource(R.string.filter_upcoming),
                         isSelected = selectedFilter == 4,
                         onClick = { selectedFilter = 4 }
                     )
@@ -253,7 +253,7 @@ fun HomeScreen(
                 if (selectedTab == 0) {
                     item {
                         FilterChipCustom(
-                            label = "Wstrzymane",
+                            label = stringResource(R.string.filter_paused),
                             isSelected = selectedFilter == 3,
                             onClick = { selectedFilter = 3 }
                         )
@@ -329,7 +329,7 @@ fun HomeScreen(
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                     Text(
-                        text = "Przytrzymaj kartę, aby wyłączyć tytuł z proponowanych",
+                        text = stringResource(R.string.rec_long_press_hint),
                         color = Color(0xFF9C98A8),
                         fontSize = 12.sp,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
@@ -441,7 +441,11 @@ fun MediaProgressCard(
 
                 if (item.media.mediaType == "tv") {
                     Text(
-                        text = "Postęp: ${item.watchedEpisodesCount} / ${item.totalEpisodesCount} odcinków",
+                        text = stringResource(
+                            R.string.home_progress_episodes,
+                            item.watchedEpisodesCount,
+                            item.totalEpisodesCount
+                        ),
                         color = Color(0xFFD5D2DF),
                         fontSize = 14.sp
                     )
@@ -496,7 +500,7 @@ fun MediaProgressCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Obejrzane",
+                            text = stringResource(R.string.common_watched),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )

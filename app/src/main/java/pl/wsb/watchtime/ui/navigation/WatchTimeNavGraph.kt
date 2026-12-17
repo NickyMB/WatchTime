@@ -87,7 +87,7 @@ fun WatchTimeNavGraph(
                     containerColor = DarkCard,
                     titleContentColor = Color.White,
                     textContentColor = Color(0xFFD5D2DF),
-                    title = { Text("Nowa wersja WatchTime v${st.update.latestVersion}", fontWeight = FontWeight.Bold) },
+                    title = { Text(stringResource(R.string.update_new_version, st.update.latestVersion), fontWeight = FontWeight.Bold) },
                     text = {
                         Column(
                             modifier = Modifier
@@ -96,20 +96,11 @@ fun WatchTimeNavGraph(
                                 .verticalScroll(rememberScrollState())
                         ) {
                             Text(
-                                text = "Zainstalowana: v${st.update.currentVersion} → Nowa: v${st.update.latestVersion}",
+                                text = stringResource(R.string.update_versions_line, st.update.currentVersion, st.update.latestVersion),
                                 color = PurpleAccent,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.sp
                             )
-                            if (BuildConfig.DEBUG) {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = "Uwaga: masz wersję debug. Jeśli instalator pokaże „App not installed”, zapisz kopię w Ustawieniach, odinstaluj wersję debug i zainstaluj APK z GitHuba (jednorazowo).",
-                                    color = Color(0xFFFFB74D),
-                                    fontSize = 12.sp,
-                                    lineHeight = 16.sp
-                                )
-                            }
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
                                 text = st.update.releaseNotes,
@@ -123,16 +114,16 @@ fun WatchTimeNavGraph(
                             onClick = { viewModel.downloadAndInstallUpdate(context, st.update) },
                             colors = ButtonDefaults.buttonColors(containerColor = PurpleAccent)
                         ) {
-                            Text("Pobierz i zainstaluj", color = Color.Black, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.update_download_install), color = Color.Black, fontWeight = FontWeight.Bold)
                         }
                     },
                     dismissButton = {
                         androidx.compose.foundation.layout.Row {
                             TextButton(onClick = { viewModel.skipUpdateVersion(st.update.latestVersion) }) {
-                                Text("Pomiń wersję", color = Color(0xFFFFB74D))
+                                Text(stringResource(R.string.update_skip_version), color = Color(0xFFFFB74D))
                             }
                             TextButton(onClick = { viewModel.dismissUpdateDialog() }) {
-                                Text("Później", color = Color(0xFF9C98A8))
+                                Text(stringResource(R.string.update_later), color = Color(0xFF9C98A8))
                             }
                         }
                     }

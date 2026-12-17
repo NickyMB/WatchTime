@@ -268,7 +268,7 @@ fun StatsScreen(
                     }
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(
-                        text = "Łącznie: $totalMin minut",
+                        text = stringResource(R.string.stats_total_minutes, totalMin),
                         color = Color(0xFFCBB9F5),
                         fontSize = 14.sp
                     )
@@ -306,7 +306,7 @@ fun StatsScreen(
                                 color = Color.White
                             )
                             Text(
-                                text = "Filmy",
+                                text = stringResource(R.string.stats_movies),
                                 fontSize = 13.sp,
                                 color = Color(0xFFA5A2AF)
                             )
@@ -338,7 +338,7 @@ fun StatsScreen(
                                 color = Color.White
                             )
                             Text(
-                                text = "Odcinki seriali",
+                                text = stringResource(R.string.stats_episodes),
                                 fontSize = 13.sp,
                                 color = Color(0xFFA5A2AF),
                                 maxLines = 1,
@@ -359,7 +359,7 @@ fun StatsScreen(
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     Text(
-                        text = "Oglądanie w miesiącach (minuty)",
+                        text = stringResource(R.string.stats_monthly),
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
@@ -375,7 +375,7 @@ fun StatsScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Brak zapisanych seansów – wykres pojawi się po oznaczeniu pierwszego odcinka lub filmu.",
+                                text = stringResource(R.string.stats_monthly_empty),
                                 fontSize = 13.sp,
                                 color = Color(0xFF9C98A8)
                             )
@@ -423,7 +423,7 @@ fun StatsScreen(
                         HorizontalDivider(color = Color(0xFF2E2A3B), thickness = 1.dp)
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = "Podsumowanie miesięczne",
+                            text = stringResource(R.string.stats_monthly_table_title),
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White
@@ -440,21 +440,21 @@ fun StatsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Miesiąc",
+                                text = stringResource(R.string.stats_table_month),
                                 color = Color(0xFFB5B2C2),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.weight(1.2f)
                             )
                             Text(
-                                text = "Odc. / Filmy",
+                                text = stringResource(R.string.stats_table_counts),
                                 color = Color(0xFFB5B2C2),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.weight(1.1f)
                             )
                             Text(
-                                text = "Czas",
+                                text = stringResource(R.string.stats_table_time),
                                 color = Color(0xFFB5B2C2),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
@@ -533,7 +533,7 @@ fun StatsScreen(
         item {
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Ostatnia aktywność",
+                text = stringResource(R.string.stats_recent),
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White
@@ -543,7 +543,7 @@ fun StatsScreen(
         if (recentActivities.isEmpty()) {
             item {
                 Text(
-                    text = "Brak ostatnich seansów.",
+                    text = stringResource(R.string.stats_recent_empty),
                     color = Color.Gray,
                     fontSize = 14.sp
                 )
@@ -630,7 +630,7 @@ fun StatsScreen(
                     }
 
                     Text(
-                        text = "Wyślij swój profil znajomemu na Facebooku lub Messengerze i wklej jego kod poniżej, aby porównać czas i wspólne seriale. Lista znajomych zapisuje się wyłącznie lokalnie na Twoim telefonie.",
+                        text = stringResource(R.string.stats_friends_desc),
                         color = Color(0xFFA5A2AF),
                         fontSize = 13.sp,
                         lineHeight = 19.sp
@@ -650,19 +650,20 @@ fun StatsScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Wyślij zaproszenie (Facebook / Messenger)",
+                            text = stringResource(R.string.stats_friends_send_invite),
                             color = Color.Black,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp
                         )
                     }
 
+                    val copiedToast = stringResource(R.string.stats_friends_code_copied)
                     OutlinedButton(
                         onClick = {
                             val token = viewModel.buildMyFriendToken()
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             cm.setPrimaryClip(ClipData.newPlainText("WatchTime Friend Code", token))
-                            Toast.makeText(context, "Skopiowano Twój kod użytkownika!", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, copiedToast, Toast.LENGTH_SHORT).show()
                         },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
@@ -676,7 +677,7 @@ fun StatsScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Kopiuj swój kod użytkownika",
+                            text = stringResource(R.string.stats_friends_copy_code),
                             color = PurpleAccent,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 13.sp
@@ -1040,7 +1041,7 @@ private fun ViewerAgeEstimateCard(profile: ViewerTasteProfile) {
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Sugerowany wiek oglądającego",
+                    text = stringResource(R.string.stats_age_title),
                     color = Color(0xFFB5B2C2),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium
@@ -1049,7 +1050,7 @@ private fun ViewerAgeEstimateCard(profile: ViewerTasteProfile) {
                 when {
                     profile.isLoading -> {
                         Text(
-                            text = "Analizowanie Twojego gustu...",
+                            text = stringResource(R.string.stats_age_loading),
                             color = Color.White,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold
@@ -1057,13 +1058,13 @@ private fun ViewerAgeEstimateCard(profile: ViewerTasteProfile) {
                     }
                     profile.estimatedAge == null -> {
                         Text(
-                            text = "Brak danych",
+                            text = stringResource(R.string.stats_age_no_data),
                             color = Color.White,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Oznacz obejrzane seriale lub filmy, aby poznać szacowany wiek widza.",
+                            text = stringResource(R.string.stats_age_no_data_desc),
                             color = Color(0xFF9C98A8),
                             fontSize = 12.sp
                         )
@@ -1109,7 +1110,12 @@ private fun TastePieChartCard(
     onSelectYear: (Int?) -> Unit,
     onOpenMedia: (Long, String) -> Unit
 ) {
-    val tabs = listOf("Tematyki", "Aktorzy", "Wykonawcy", "Wydawcy")
+    val tabs = listOf(
+        stringResource(R.string.stats_profile_tab_genres),
+        stringResource(R.string.stats_profile_tab_actors),
+        stringResource(R.string.stats_profile_tab_creators),
+        stringResource(R.string.stats_profile_tab_publishers)
+    )
     val slices: List<PieSliceItem> = when (selectedTab) {
         1 -> profile.actorSlices
         2 -> profile.creatorSlices
@@ -1134,7 +1140,7 @@ private fun TastePieChartCard(
                     modifier = Modifier.size(22.dp)
                 )
                 Text(
-                    text = "Profil oglądanych produkcji",
+                    text = stringResource(R.string.stats_profile_title),
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White
@@ -1157,7 +1163,7 @@ private fun TastePieChartCard(
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Text(
-                                text = "Wszystkie lata",
+                                text = stringResource(R.string.stats_profile_all_years),
                                 color = if (active) Color.Black else Color(0xFFD5D2DF),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
@@ -1337,9 +1343,9 @@ private fun TastePieChartCard(
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             text = if (profile.selectedYear != null) {
-                                "Oglądane w ${profile.selectedYear} roku (${profile.watchedTitlesInPeriod.size})"
+                                stringResource(R.string.stats_profile_watched_in_year, profile.selectedYear, profile.watchedTitlesInPeriod.size)
                             } else {
-                                "Oglądane produkcje (${profile.watchedTitlesInPeriod.size})"
+                                stringResource(R.string.stats_profile_watched_all, profile.watchedTitlesInPeriod.size)
                             },
                             color = Color.White,
                             fontWeight = FontWeight.Bold,

@@ -192,17 +192,17 @@ fun SearchScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 FilterChipCustom(
-                    label = "Tytuł",
+                    label = stringResource(R.string.search_mode_title),
                     isSelected = searchMode == 0,
                     onClick = { viewModel.setSearchMode(0) }
                 )
                 FilterChipCustom(
-                    label = "Kategoria",
+                    label = stringResource(R.string.search_mode_category),
                     isSelected = searchMode == 1,
                     onClick = { viewModel.setSearchMode(1) }
                 )
                 FilterChipCustom(
-                    label = "Studio",
+                    label = stringResource(R.string.search_mode_studio),
                     isSelected = searchMode == 2,
                     onClick = { viewModel.setSearchMode(2) }
                 )
@@ -397,14 +397,14 @@ fun SearchScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Proponowane dla Ciebie",
+                            text = stringResource(R.string.search_recommended_title),
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
                             fontSize = 18.sp
                         )
                         if (discoveryDeck.isNotEmpty()) {
                             Text(
-                                text = "${discoveryDeck.size} kart",
+                                text = stringResource(R.string.search_cards_count, discoveryDeck.size),
                                 color = PurpleAccent,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -413,11 +413,16 @@ fun SearchScreen(
                     }
 
                     // Wybór: Oba / Seriale / Filmy
+                    val filterLabels = listOf(
+                        stringResource(R.string.search_filter_both),
+                        stringResource(R.string.search_filter_series),
+                        stringResource(R.string.search_filter_movies)
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        listOf("Oba", "Seriale", "Filmy").forEachIndexed { idx, label ->
+                        filterLabels.forEachIndexed { idx, label ->
                             FilterChipCustom(
                                 label = label,
                                 isSelected = discoveryFilter == idx,
@@ -454,7 +459,7 @@ fun SearchScreen(
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
-                                text = "Opis • ${topCard.displayTitle}",
+                                text = stringResource(R.string.search_desc_header, topCard.displayTitle),
                                 color = PurpleAccent,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp
@@ -462,7 +467,7 @@ fun SearchScreen(
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = topCard.overview?.takeIf { it.isNotBlank() }
-                                    ?: "Brak dostępnego opisu dla tej pozycji.",
+                                    ?: stringResource(R.string.search_no_overview),
                                 color = Color(0xFFD5D2DF),
                                 fontSize = 14.sp,
                                 lineHeight = 20.sp
@@ -482,7 +487,7 @@ fun SearchScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Zobacz szczegóły i gdzie obejrzeć",
+                                    text = stringResource(R.string.search_see_details_streaming),
                                     color = PurpleAccent,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -502,7 +507,7 @@ fun SearchScreen(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Nie proponuj więcej tego tytułu",
+                                    text = stringResource(R.string.search_dont_suggest_more),
                                     color = Color(0xFFFF6B81),
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium
@@ -689,7 +694,7 @@ private fun SearchResultCard(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (inLibrary) "Na liście" else "Do obejrzenia",
+                        text = if (inLibrary) stringResource(R.string.search_watchlist_added) else stringResource(R.string.search_watchlist_add),
                         color = if (inLibrary) PurpleAccent else Color(0xFFE2DFEC),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
@@ -713,13 +718,13 @@ private fun SearchResultCard(
                 ) {
                     Icon(
                         imageVector = if (isWatched) Icons.Default.CheckCircle else Icons.Default.Visibility,
-                        contentDescription = "Obejrzane",
+                        contentDescription = stringResource(R.string.common_watched),
                         tint = if (isWatched) SuccessGreen else Color(0xFF4DD0E1),
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (isWatched) "Obejrzane ✓" else "Obejrzane",
+                        text = if (isWatched) "${stringResource(R.string.common_watched)} ✓" else stringResource(R.string.common_watched),
                         color = if (isWatched) SuccessGreen else Color(0xFFE2DFEC),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
@@ -896,7 +901,7 @@ private fun TinderSwipeDeck(
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Już widziałem", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                Text(stringResource(R.string.search_already_seen), fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
             }
 
             FilledIconButton(
@@ -1041,7 +1046,7 @@ private fun TinderCardContent(
                         .padding(horizontal = 14.dp, vertical = 6.dp)
                 ) {
                     Text(
-                        text = "DODAJ ♥",
+                        text = stringResource(R.string.search_stamp_add),
                         color = SuccessGreen,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.ExtraBold
@@ -1065,7 +1070,7 @@ private fun TinderCardContent(
                         .padding(horizontal = 14.dp, vertical = 6.dp)
                 ) {
                     Text(
-                        text = "NIE PROPONUJ ✕",
+                        text = stringResource(R.string.search_stamp_skip),
                         color = Color(0xFFFF5252),
                         fontSize = 20.sp,
                         fontWeight = FontWeight.ExtraBold
@@ -1099,7 +1104,7 @@ private fun TinderCardContent(
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "◀ Pomiń   •   Dodaj ▶   •   Zjedź niżej po opis ↓",
+                    text = stringResource(R.string.search_card_hint),
                     color = Color(0xFFB5B2C2),
                     fontSize = 11.sp
                 )

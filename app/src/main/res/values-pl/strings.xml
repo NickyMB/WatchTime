@@ -1,0 +1,204 @@
+<resources>
+    <string name="app_name">WatchTime</string>
+
+    <!-- Dolna nawigacja -->
+    <string name="nav_home">Główna</string>
+    <string name="nav_search">Szukaj</string>
+    <string name="nav_upcoming">Nadchodzące</string>
+    <string name="nav_stats">Statystyki</string>
+    <string name="nav_settings">Ustawienia</string>
+
+    <!-- Wspólne -->
+    <string name="common_series">Serial</string>
+    <string name="common_movie">Film</string>
+    <string name="common_cancel">Anuluj</string>
+    <string name="common_close">Zamknij</string>
+    <string name="common_restore">Przywróć</string>
+    <string name="common_add">Dodaj</string>
+    <string name="common_details">Szczegóły</string>
+    <string name="common_watched">Obejrzane</string>
+    <string name="common_sync">Synchronizuj</string>
+
+    <!-- Ekran główny -->
+    <string name="tab_my_series">Moje Seriale</string>
+    <string name="tab_my_movies">Moje Filmy</string>
+    <string name="filter_in_progress">W trakcie</string>
+    <string name="filter_all">Wszystkie</string>
+    <string name="filter_completed">Zakończone</string>
+    <string name="filter_upcoming">Nadchodzące</string>
+    <string name="filter_paused">Wstrzymane</string>
+    <string name="rec_series_title">Mogą Ci się spodobać (Seriale)</string>
+    <string name="rec_movies_title">Mogą Ci się spodobać (Filmy)</string>
+    <string name="rec_long_press_hint">Przytrzymaj kartę, aby wyłączyć tytuł z proponowanych</string>
+    <string name="rec_exclude_dialog_text">Czy chcesz wyłączyć ten tytuł z proponowanych? Zawsze możesz go później przywrócić w Ustawieniach.</string>
+    <string name="rec_exclude_confirm">Nie proponuj</string>
+    <string name="home_empty_series">Brak seriali w tej kategorii. Dodaj je w zakładce Szukaj.</string>
+    <string name="home_empty_movies">Brak filmów w tej kategorii. Dodaj je w zakładce Szukaj.</string>
+    <string name="home_progress_episodes">Postęp: %1$d / %2$d odcinków</string>
+
+    <!-- Kalendarz / Nadchodzące -->
+    <string name="calendar_title">Kalendarz</string>
+    <string name="calendar_today">Dzisiaj</string>
+    <string name="calendar_empty">Brak nadchodzących premier. Dodaj obserwowane seriale lub filmy w zakładce Szukaj.</string>
+
+    <!-- Statystyki -->
+    <string name="stats_title">Statystyki</string>
+    <string name="stats_time_spent">Czas Spędzony na Oglądaniu</string>
+    <string name="stats_total_minutes">Łącznie: %1$d minut</string>
+    <string name="stats_movies">Filmy</string>
+    <string name="stats_episodes">Odcinki seriali</string>
+    <string name="stats_monthly">Oglądanie w miesiącach (minuty)</string>
+    <string name="stats_monthly_empty">Brak zapisanych seansów – wykres pojawi się po oznaczeniu pierwszego odcinka lub filmu.</string>
+    <string name="stats_monthly_table_title">Podsumowanie miesięczne</string>
+    <string name="stats_table_month">Miesiąc</string>
+    <string name="stats_table_counts">Odc. / Filmy</string>
+    <string name="stats_table_time">Czas</string>
+    <string name="stats_recent">Ostatnia aktywność</string>
+    <string name="stats_recent_empty">Brak ostatnich seansów.</string>
+    <string name="stats_age_title">Sugerowany wiek oglądającego</string>
+    <string name="stats_age_loading">Analizowanie Twojego gustu...</string>
+    <string name="stats_age_no_data">Brak danych</string>
+    <string name="stats_age_no_data_desc">Oznacz obejrzane seriale lub filmy, aby poznać szacowany wiek widza.</string>
+    <string name="stats_age_approx">(ok. %1$d lat)</string>
+    <string name="stats_profile_title">Profil oglądanych produkcji</string>
+    <string name="stats_profile_all_years">Wszystkie lata</string>
+    <string name="stats_profile_tab_genres">Tematyki</string>
+    <string name="stats_profile_tab_actors">Aktorzy</string>
+    <string name="stats_profile_tab_creators">Wykonawcy</string>
+    <string name="stats_profile_tab_publishers">Wydawcy</string>
+    <string name="stats_profile_empty">Oznacz kilka obejrzanych seriali lub filmów, aby zobaczyć wykres kołowy.</string>
+    <string name="stats_profile_watched_in_year">Oglądane w %1$d roku (%2$d)</string>
+    <string name="stats_profile_watched_all">Oglądane produkcje (%1$d)</string>
+    <string name="stats_friends_title">Znajomi (Facebook / Messenger)</string>
+    <string name="stats_friends_desc">Wyślij swój profil znajomemu na Facebooku lub Messengerze i wklej jego kod poniżej, aby porównać czas i wspólne seriale. Lista znajomych zapisuje się wyłącznie lokalnie na Twoim telefonie.</string>
+    <string name="stats_friends_send_invite">Wyślij zaproszenie (Facebook / Messenger)</string>
+    <string name="stats_friends_copy_code">Kopiuj swój kod użytkownika</string>
+    <string name="stats_friends_code_copied">Skopiowano Twój kod użytkownika!</string>
+    <string name="stats_friends_paste_hint">Wklej kod WT2:/WT1: od znajomego</string>
+    <string name="stats_friends_empty">Brak dodanych znajomych. Wyślij znajomemu zaproszenie na Messengerze i wklej jego kod!</string>
+    <string name="stats_friends_compare">Porównaj</string>
+    <string name="stats_friends_pending">Zaproszenie wysłane • wklej kod zwrotny</string>
+    <string name="stats_friends_invite_title">Zaproś znajomego</string>
+    <string name="stats_friends_invite_desc">Wpisz imię lub nick znajomego — od razu pojawi się na Twojej liście znajomych, a po wysłaniu zaproszenia i wklejeniu jego kodu zaktualizują się jego statystyki.</string>
+    <string name="stats_friends_invite_placeholder">Np. Kamil, Ania...</string>
+    <string name="stats_friends_invite_confirm">Dodaj i wyślij</string>
+
+    <!-- Szukaj -->
+    <string name="search_title">Szukaj</string>
+    <string name="search_mode_title">Tytuł</string>
+    <string name="search_mode_category">Kategoria</string>
+    <string name="search_mode_studio">Studio</string>
+    <string name="search_placeholder">Wpisz tytuł filmu lub serialu...</string>
+    <string name="search_placeholder_studio">Wpisz nazwę studia (np. Marvel, Pixar, HBO)...</string>
+    <string name="search_choose_category">Wybierz kategorię</string>
+    <string name="search_popular_studios">Popularne studia</string>
+    <string name="search_matched_studios">Dopasowane studia</string>
+    <string name="search_trending">Popularne w tym tygodniu</string>
+    <string name="search_recommended_title">Proponowane dla Ciebie</string>
+    <string name="search_cards_count">%1$d kart</string>
+    <string name="search_filter_both">Oba</string>
+    <string name="search_filter_series">Seriale</string>
+    <string name="search_filter_movies">Filmy</string>
+    <string name="search_already_seen">Już widziałem</string>
+    <string name="search_watchlist_add">Do obejrzenia</string>
+    <string name="search_watchlist_added">Na liście</string>
+    <string name="search_load_more">Załaduj kolejne wyniki</string>
+    <string name="search_loading_more">Ładowanie kolejnych filmów i seriali...</string>
+    <string name="search_desc_header">Opis • %1$s</string>
+    <string name="search_no_overview">Brak dostępnego opisu dla tej pozycji.</string>
+    <string name="search_see_details_streaming">Zobacz szczegóły i gdzie obejrzeć</string>
+    <string name="search_dont_suggest_more">Nie proponuj więcej tego tytułu</string>
+    <string name="search_loading_deck">Ładowanie kolejnych propozycji...</string>
+    <string name="search_deck_empty_title">Przejrzałeś bieżącą pulę propozycji!</string>
+    <string name="search_deck_empty_desc">Kliknij poniżej, aby pobrać kolejną porcję nowych filmów i seriali.</string>
+    <string name="search_deck_load_more">Załaduj kolejne propozycje</string>
+    <string name="search_card_hint">◀ Pomiń   •   Dodaj ▶   •   Zjedź niżej po opis ↓</string>
+    <string name="search_stamp_add">DODAJ ♥</string>
+    <string name="search_stamp_skip">NIE PROPONUJ ✕</string>
+
+    <!-- Szczegóły -->
+    <string name="details_in_library">W Twojej bibliotece (obserwowane)</string>
+    <string name="details_add_library">Dodaj do mojej biblioteki</string>
+    <string name="details_pause_watching">Wstrzymaj oglądanie (ukryj ze strony głównej)</string>
+    <string name="details_paused_resume">Wstrzymano oglądanie • Kliknij, aby wznowić</string>
+    <string name="details_dont_suggest">Nie proponuj tego tytułu</string>
+    <string name="details_excluded_restore">Wyłączono z proponowanych • Przywróć</string>
+    <string name="details_overview">Opis</string>
+    <string name="details_where_to_watch">Gdzie obejrzeć</string>
+    <string name="details_website">Strona</string>
+    <string name="details_providers_loading">Sprawdzanie dostępności w serwisach streamingowych...</string>
+    <string name="details_providers_empty">Brak informacji o dostępności w serwisach streamingowych w tym regionie.</string>
+    <string name="details_providers_sub">Abonament (Streaming)</string>
+    <string name="details_providers_free">Za darmo / z reklamami</string>
+    <string name="details_providers_vod">Wypożyczenie lub zakup (VOD)</string>
+    <string name="details_providers_attr">Dane o dostępności: JustWatch / TMDB • Kliknij platformę, aby przejść do strony</string>
+    <string name="details_movie_unreleased">Premiera: %1$s (jeszcze nie wyszedł)</string>
+    <string name="details_movie_watched_multi">Film obejrzany (%1$d×)</string>
+    <string name="details_movie_watched">Film obejrzany (+%1$d min)</string>
+    <string name="details_movie_mark">Oznacz jako obejrzany (%1$d min)</string>
+    <string name="details_season_label">Sezon %1$d</string>
+
+    <!-- Ustawienia -->
+    <string name="settings_title">Ustawienia</string>
+    <string name="settings_google_title">Konto Google i Twój nick</string>
+    <string name="settings_connected">Połączono</string>
+    <string name="settings_not_connected">Niepołączono</string>
+    <string name="settings_your_nick">Twój nick: %1$s</string>
+    <string name="settings_google_account">Konto Google: %1$s</string>
+    <string name="settings_google_desc">Wybierz konto Google z telefonu, aby ustawić swój nick z konta Google i włączyć synchronizację kopii zapasowej.</string>
+    <string name="settings_google_connect">Połącz z Google</string>
+    <string name="settings_google_change">Zmień konto</string>
+    <string name="settings_google_disconnect">Odłącz konto Google</string>
+    <string name="settings_fb_title">Synchronizacja z Facebookiem</string>
+    <string name="settings_fb_connect">Połącz z Facebookiem</string>
+    <string name="settings_fb_disconnect">Odłącz Facebooka</string>
+    <string name="settings_fb_sync_btn">Synchronizuj (wyślij przez FB / Messenger)</string>
+    <string name="settings_auto_sync_title">Automatyczna synchronizacja</string>
+    <string name="settings_always_active">Zawsze aktywna</string>
+    <string name="settings_auto_sync_desc">Kopia zapasowa Twoich seriali, filmów i postępu tworzy się zawsze automatycznie w tle po każdej zmianie.</string>
+    <string name="settings_syncing">Synchronizacja w toku...</string>
+    <string name="settings_last_sync">Ostatnio: %1$s</string>
+    <string name="settings_ready_sync">Gotowe do synchronizacji</string>
+    <string name="settings_calendar_title">Kalendarz systemowy</string>
+    <string name="settings_calendar_desc">Automatycznie zapisuje nadchodzące premiery obserwowanych filmów i odcinków w kalendarzu Twojego telefonu.</string>
+    <string name="settings_backup_title">Kopia w chmurze (Google Drive / OneDrive / Telefon)</string>
+    <string name="settings_backup_desc">Utwórz plik kopii zapasowej, aby zapisać go w Google Drive, OneDrive lub pamięci telefonu, a następnie przywróć go w dowolnym momencie.</string>
+    <string name="settings_backup_save">Zapisz</string>
+    <string name="settings_backup_restore">Przywróć</string>
+    <string name="settings_export_csv">Eksportuj historię (CSV)</string>
+    <string name="settings_lang_notif_title">Język i powiadomienia (Android)</string>
+    <string name="settings_lang_notif_desc">Zmieniaj język aplikacji oraz zarządzaj kategoriami powiadomień bezpośrednio w ustawieniach systemu Android.</string>
+    <string name="settings_change_language">Język aplikacji (Ustawienia Androida)</string>
+    <string name="settings_notification_settings">Powiadomienia i kategorie (Android)</string>
+    <string name="settings_test_notification">Wyślij testowe powiadomienie</string>
+    <string name="settings_notification_categories">Kategorie powiadomień</string>
+    <string name="settings_check_updates">Sprawdź aktualizacje (GitHub)</string>
+    <string name="settings_excluded_title">Wyłączone z proponowanych (%1$d)</string>
+    <string name="settings_excluded_empty">Brak wyłączonych tytułów</string>
+    <string name="settings_excluded_expand">Kliknij, aby zobaczyć i przywrócić</string>
+    <string name="settings_excluded_collapse">Kliknij, aby zwinąć listę</string>
+    <string name="settings_excluded_restore_all">Przywróć wszystkie</string>
+
+    <!-- Okno aktualizacji -->
+    <string name="update_new_version">Nowa wersja WatchTime v%1$s</string>
+    <string name="update_versions_line">Zainstalowana: v%1$s → Nowa: v%2$s</string>
+    <string name="update_download_install">Pobierz i zainstaluj</string>
+    <string name="update_skip_version">Pomiń wersję</string>
+    <string name="update_later">Później</string>
+
+    <!-- Grupy i kanały powiadomień Androida -->
+    <string name="notif_group_premieres">Premiery i przypomnienia</string>
+    <string name="notif_group_activity">Aktywność i synchronizacja</string>
+
+    <string name="notif_channel_episodes_name">Nadchodzące odcinki</string>
+    <string name="notif_channel_episodes_desc">Powiadomienia o premierach nowych odcinków obserwowanych seriali.</string>
+
+    <string name="notif_channel_movies_name">Premiery filmowe</string>
+    <string name="notif_channel_movies_desc">Powiadomienia o premierach obserwowanych filmów.</string>
+
+    <string name="notif_channel_sync_name">Synchronizacja i kopie zapasowe</string>
+    <string name="notif_channel_sync_desc">Informacje o automatycznej synchronizacji i kopiach zapasowych w chmurze.</string>
+
+    <string name="notif_channel_community_name">Komentarze i społeczność</string>
+    <string name="notif_channel_community_desc">Powiadomienia o nowych opiniach i aktywności społeczności.</string>
+</resources>

@@ -60,31 +60,20 @@ fun UpcomingScreen(
         groups.map { it.dateIso }.filter { it.isNotBlank() }.toSet()
     }
 
-    val polishLocale = remember { Locale("pl", "PL") }
-    val daysList = remember(weekOffsetDays) {
+    val appLocale = Locale.getDefault()
+    val daysList = remember(weekOffsetDays, appLocale) {
         val isoFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        val dayShortNames = mapOf(
-            Calendar.MONDAY to "Pon.",
-            Calendar.TUESDAY to "Wt.",
-            Calendar.WEDNESDAY to "Śr.",
-            Calendar.THURSDAY to "Czw.",
-            Calendar.FRIDAY to "Pt.",
-            Calendar.SATURDAY to "Sob.",
-            Calendar.SUNDAY to "Niedz."
-        )
-        val monthShortNames = arrayOf(
-            "sty", "lut", "mar", "kwi", "maj", "cze",
-            "lip", "sie", "wrz", "paź", "lis", "gru"
-        )
+        val dayFmt = SimpleDateFormat("EEE", appLocale)
+        val monthFmt = SimpleDateFormat("MMM", appLocale)
         val base = Calendar.getInstance().apply {
             add(Calendar.DAY_OF_YEAR, weekOffsetDays - 3)
         }
         (0..5).map { idx ->
             val c = (base.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, idx) }
             CalendarDayCell(
-                dayShort = dayShortNames[c.get(Calendar.DAY_OF_WEEK)] ?: "",
+                dayShort = dayFmt.format(c.time).replaceFirstChar { it.uppercaseChar() },
                 dayNumber = c.get(Calendar.DAY_OF_MONTH).toString(),
-                monthShort = monthShortNames[c.get(Calendar.MONTH)],
+                monthShort = monthFmt.format(c.time).lowercase(appLocale),
                 isoDate = isoFmt.format(c.time)
             )
         }
@@ -249,7 +238,7 @@ fun UpcomingScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Brak nadchodzących premier. Dodaj obserwowane seriale w zakładce Szukaj.",
+                            text = stringResource(R.string.calendar_empty),
                             color = Color(0xFF9C98A8),
                             fontSize = 15.sp
                         )

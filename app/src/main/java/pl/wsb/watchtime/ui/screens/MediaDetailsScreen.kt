@@ -26,11 +26,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import pl.wsb.watchtime.R
 import pl.wsb.watchtime.data.remote.TmdbClient
 import pl.wsb.watchtime.domain.model.CombinedComment
 import pl.wsb.watchtime.domain.model.EpisodeDetailsUiState
@@ -203,7 +205,7 @@ fun MediaDetailsScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (media.inLibrary) "W Twojej bibliotece (obserwowane)" else "Dodaj do mojej biblioteki",
+                        text = if (media.inLibrary) stringResource(R.string.details_in_library) else stringResource(R.string.details_add_library),
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -229,9 +231,9 @@ fun MediaDetailsScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = if (media.isPaused) {
-                                "Wstrzymano oglądanie • Kliknij, aby wznowić"
+                                stringResource(R.string.details_paused_resume)
                             } else {
-                                "Wstrzymaj oglądanie (ukryj ze strony głównej)"
+                                stringResource(R.string.details_pause_watching)
                             },
                             fontWeight = FontWeight.SemiBold
                         )
@@ -267,9 +269,9 @@ fun MediaDetailsScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (isExcludedFromRecs) {
-                            "Wyłączono z proponowanych • Przywróć"
+                            stringResource(R.string.details_excluded_restore)
                         } else {
-                            "Nie proponuj tego tytułu"
+                            stringResource(R.string.details_dont_suggest)
                         },
                         fontWeight = FontWeight.Medium,
                         fontSize = 13.sp
@@ -279,7 +281,7 @@ fun MediaDetailsScreen(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 Text(
-                    text = "Opis",
+                    text = stringResource(R.string.details_overview),
                     style = MaterialTheme.typography.titleMedium,
                     color = Color.White,
                     fontWeight = FontWeight.Bold
@@ -1351,7 +1353,7 @@ private fun WatchProvidersSection(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "Gdzie obejrzeć",
+                        text = stringResource(R.string.details_where_to_watch),
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp
@@ -1383,7 +1385,7 @@ private fun WatchProvidersSection(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Strona",
+                            text = stringResource(R.string.details_website),
                             color = PurpleAccent,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
@@ -1433,21 +1435,21 @@ private fun WatchProvidersSection(
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (providersInfo.subscription.isNotEmpty()) {
                             WatchProvidersGroupRow(
-                                label = "Abonament (Streaming)",
+                                label = stringResource(R.string.details_providers_sub),
                                 providers = providersInfo.subscription,
                                 onProviderClick = { watchLink?.let(openLink) }
                             )
                         }
                         if (providersInfo.free.isNotEmpty()) {
                             WatchProvidersGroupRow(
-                                label = "Za darmo / z reklamami",
+                                label = stringResource(R.string.details_providers_free),
                                 providers = providersInfo.free,
                                 onProviderClick = { watchLink?.let(openLink) }
                             )
                         }
                         if (providersInfo.rentOrBuy.isNotEmpty()) {
                             WatchProvidersGroupRow(
-                                label = "Wypożyczenie lub zakup (VOD)",
+                                label = stringResource(R.string.details_providers_vod),
                                 providers = providersInfo.rentOrBuy,
                                 onProviderClick = { watchLink?.let(openLink) }
                             )
@@ -1456,7 +1458,7 @@ private fun WatchProvidersSection(
 
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Dane o dostępności: JustWatch / TMDB • Kliknij platformę, aby przejść do strony",
+                        text = stringResource(R.string.details_providers_attr),
                         color = Color(0xFF7D798C),
                         fontSize = 10.sp
                     )
