@@ -121,6 +121,26 @@ class GoogleSyncManager(
     private val _localFriends = MutableStateFlow<List<FriendProfileItem>>(loadLocalFriends())
     val localFriends: StateFlow<List<FriendProfileItem>> = _localFriends.asStateFlow()
 
+    private val _excludedRecommendationIds = MutableStateFlow<Set<Long>>(loadExcludedRecommendationIds())
+    val excludedRecommendationIds: StateFlow<Set<Long>> = _excludedRecommendationIds.asStateFlow()
+
+    private fun loadExcludedRecommendationIds(): Set<Long> {
+        val raw = prefs.getStringSet("excluded_recommendation_ids", emptySet()) ?: emptySet()
+        return raw.mapNotNull { it.toLongOrNull() }.toSet()
+    }
+
+    fun excludeFromRecommendations(mediaId: Long) {
+        val updated = _excludedRecommendationIds.value + mediaId
+        _excludedRecommendationIds.value = updated
+        prefs.edit().putStringSet("excluded_recommendation_ids", updated.map { it.toString() }.toSet()).apply()
+    }
+
+    fun unexcludeFromRecommendations(mediaId: Long) {
+        val updated = _excludedRecommendationIds.value - mediaId
+        _excludedRecommendationIds.value = updated
+        prefs.edit().putStringSet("excluded_recommendation_ids", updated.map { it.toString() }.toSet()).apply()
+    }
+
     private fun loadOrGenerateFriendCode(): String {
         val existing = prefs.getString("my_friend_code", null)
         if (!existing.isNullOrBlank()) return existing

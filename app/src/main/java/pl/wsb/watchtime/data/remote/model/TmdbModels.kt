@@ -55,7 +55,15 @@ data class TmdbTvDetails(
     @SerializedName("next_episode_to_air") val nextEpisodeToAir: TmdbEpisodeSummary?,
     val genres: List<TmdbGenre>?,
     @SerializedName("created_by") val createdBy: List<TmdbCreator>? = null,
+    val networks: List<TmdbNetwork>? = null,
+    @SerializedName("origin_country") val originCountry: List<String>? = null,
     @SerializedName("vote_average") val voteAverage: Double?
+)
+
+data class TmdbNetwork(
+    val id: Long,
+    val name: String,
+    @SerializedName("origin_country") val originCountry: String? = null
 )
 
 data class TmdbCreator(

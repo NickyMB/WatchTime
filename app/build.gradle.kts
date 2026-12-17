@@ -15,8 +15,8 @@ android {
         applicationId = "pl.wsb.watchtime"
         minSdk = 26
         targetSdk = 36
-        versionCode = 25
-        versionName = "1.2.9"
+        versionCode = 26
+        versionName = "1.2.10"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -158,4 +158,17 @@ dependencies {
     androidTestImplementation(libs.androidx.ui.test.junit4)
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
+}
+
+// Kopiuj aktualny plik app-debug.apk z katalogu tymczasowego poza OneDrive do domyślnej ścieżki IDE (app/build/outputs/apk/debug),
+// dzięki czemu przycisk „Run” w VS Code / Android Studio zawsze instaluje najnowszą wersję zamiast starego pliku.
+tasks.matching { it.name == "assembleDebug" }.configureEach {
+    doLast {
+        val builtApk = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk").get().asFile
+        val ideApk = file("${projectDir}/build/outputs/apk/debug/app-debug.apk")
+        if (builtApk.exists() && builtApk.canonicalPath != ideApk.canonicalPath) {
+            ideApk.parentFile?.mkdirs()
+            builtApk.copyTo(ideApk, overwrite = true)
+        }
+    }
 }

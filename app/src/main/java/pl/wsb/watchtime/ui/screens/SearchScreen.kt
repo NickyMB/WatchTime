@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -86,13 +87,21 @@ fun SearchScreen(
     val recommendations by viewModel.recommendations.collectAsState()
     val libraryMedia by viewModel.libraryMedia.collectAsState()
     val dismissedDiscoveryIds by viewModel.dismissedDiscoveryIds.collectAsState()
+    val excludedRecIds by viewModel.excludedRecommendationIds.collectAsState()
     var discoveryFilter by rememberSaveable { mutableIntStateOf(0) } // 0 = Oba, 1 = Seriale, 2 = Filmy
     val availableGenres by viewModel.availableGenres.collectAsState()
     val selectedGenre by viewModel.selectedGenre.collectAsState()
     val studioSuggestions by viewModel.studioSuggestions.collectAsState()
     val selectedStudio by viewModel.selectedStudio.collectAsState()
 
-    val discoveryDeck = remember(recommendations, trendingItems, libraryMedia, dismissedDiscoveryIds, discoveryFilter) {
+    val discoveryDeck = remember(
+        recommendations,
+        trendingItems,
+        libraryMedia,
+        dismissedDiscoveryIds,
+        excludedRecIds,
+        discoveryFilter
+    ) {
         val libraryIds = libraryMedia.map { it.id }.toSet()
         (recommendations + trendingItems)
             .distinctBy { it.id }
@@ -103,7 +112,10 @@ fun SearchScreen(
                     2 -> type == "movie"
                     else -> type == "tv" || type == "movie"
                 }
-                matchesFilter && item.id !in libraryIds && item.id !in dismissedDiscoveryIds
+                matchesFilter &&
+                    item.id !in libraryIds &&
+                    item.id !in dismissedDiscoveryIds &&
+                    item.id !in excludedRecIds
             }
     }
 
@@ -448,6 +460,27 @@ fun SearchScreen(
                                     text = "Zobacz szczegóły i gdzie obejrzeć",
                                     color = PurpleAccent,
                                     fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            TextButton(
+                                onClick = {
+                                    viewModel.toggleExcludeFromRecommendations(topCard.id, topCard.displayTitle)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Block,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFF6B81),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Nie proponuj więcej tego tytułu",
+                                    color = Color(0xFFFF6B81),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                         }

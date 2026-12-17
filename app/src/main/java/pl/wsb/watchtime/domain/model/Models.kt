@@ -80,7 +80,8 @@ data class UpcomingEpisodeCardItem(
     val mediaId: Long,
     val showTitle: String,
     val episodeCodeAndTitle: String,
-    val timeBadge: String = "03:00",
+    val timeBadge: String = "",
+    val airTimeHint: String = "",
     val stillPath: String? = null,
     val posterPath: String? = null,
     val airDateIso: String = ""

@@ -54,6 +54,7 @@ fun MediaDetailsScreen(
     val state by viewModel.selectedMediaState.collectAsState()
     val episodeDetails by viewModel.episodeDetailsState.collectAsState()
     val savedNickname by viewModel.userNickname.collectAsState()
+    val excludedRecIds by viewModel.excludedRecommendationIds.collectAsState()
     val media = state.mediaEntity
 
     var newCommentText by rememberSaveable(media?.id) { mutableStateOf("") }
@@ -232,6 +233,37 @@ fun MediaDetailsScreen(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
+                }
+
+                // Opcja wyłączenia danego serialu/filmu z proponowanych
+                Spacer(modifier = Modifier.height(8.dp))
+                val isExcludedFromRecs = media.id in excludedRecIds
+                val blockColor = Color(0xFFFF6B81)
+                OutlinedButton(
+                    onClick = { viewModel.toggleExcludeFromRecommendations(media.id, media.title) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (isExcludedFromRecs) blockColor.copy(alpha = 0.14f) else Color.Transparent,
+                        contentColor = if (isExcludedFromRecs) blockColor else Color(0xFFA5A2AF)
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Block,
+                        contentDescription = null,
+                        tint = if (isExcludedFromRecs) blockColor else Color(0xFFA5A2AF),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (isExcludedFromRecs) {
+                            "Wyłączono z proponowanych • Przywróć"
+                        } else {
+                            "Nie proponuj tego tytułu"
+                        },
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 13.sp
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))

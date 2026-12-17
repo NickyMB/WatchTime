@@ -303,6 +303,7 @@ class WatchTimeViewModel(
     // Znajomi (zapisywani wyłącznie lokalnie na telefonie – bez serwera!)
     val friendsList: StateFlow<List<FriendProfileItem>> = syncManager.localFriends
     val myFriendCode: StateFlow<String> = syncManager.friendCode
+    val excludedRecommendationIds: StateFlow<Set<Long>> = syncManager.excludedRecommendationIds
 
     // Synchronizacja i ustawienia
     val googleUser: StateFlow<GoogleUserProfile?> = syncManager.currentUser
@@ -908,8 +909,11 @@ class WatchTimeViewModel(
     fun loadRecommendations() {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val recs = recommendationEngine.getRecommendations()
-                _recommendations.value = recs.distinctBy { it.id }
+                val excluded = syncManager.excludedRecommendationIds.value
+                val recs = recommendationEngine.getRecommendations(extraExcludedIds = excluded)
+                _recommendations.value = recs
+                    .filter { it.id !in excluded }
+                    .distinctBy { it.id }
             } catch (_: Exception) {
                 _recommendations.value = emptyList()
             }
@@ -1030,10 +1034,14 @@ class WatchTimeViewModel(
             val collected = mutableListOf<Pair<String, UpcomingEpisodeCardItem>>()
 
             try {
-                val libraryTv = mediaDao.getLibraryMediaDirect().filter { it.mediaType == "tv" }
+                val libraryTv = mediaDao.getLibraryMediaDirect().filter { it.mediaType == "tv" && !it.isPaused }
                 for (show in libraryTv) {
                     try {
                         val tvDetails = tmdbApi.getTvDetails(show.id)
+                        val airTimeHint = estimatePolishAirTimeHint(tvDetails)
+                        val defaultRuntime = tvDetails.episodeRunTime?.firstOrNull { it > 0 }
+                            ?: show.runtimeMinutes.takeIf { it > 0 }
+                            ?: 45
                         val latestSeason = tvDetails.numberOfSeasons ?: show.numberOfSeasons
                         if (latestSeason > 0) {
                             val season = tmdbApi.getTvSeasonDetails(show.id, latestSeason)
@@ -1044,12 +1052,14 @@ class WatchTimeViewModel(
                                     if (parsed != null && parsed.time >= todayMillis - TimeUnit.DAYS.toMillis(1)) {
                                         val code = "S${ep.seasonNumber}E${ep.episodeNumber}"
                                         val titleSuffix = if (ep.name.isNotBlank()) " – ${ep.name}" else ""
+                                        val epMinutes = ep.runtime?.takeIf { it > 0 } ?: defaultRuntime
                                         collected.add(
                                             airDate to UpcomingEpisodeCardItem(
                                                 mediaId = show.id,
                                                 showTitle = show.title,
                                                 episodeCodeAndTitle = "$code$titleSuffix",
-                                                timeBadge = "03:00",
+                                                timeBadge = "$epMinutes min",
+                                                airTimeHint = airTimeHint,
                                                 stillPath = ep.stillPath ?: tvDetails.backdropPath,
                                                 posterPath = tvDetails.posterPath ?: show.posterPath,
                                                 airDateIso = airDate
@@ -1095,6 +1105,45 @@ class WatchTimeViewModel(
                 _calendarGroups.value = emptyList()
             }
         }
+    }
+
+    /**
+     * Szacuje przybliżoną polską godzinę premiery odcinka na podstawie stacji / platformy (TMDB networks)
+     * i kraju produkcji (czas polski CET/CEST).
+     */
+    private fun estimatePolishAirTimeHint(details: TmdbTvDetails): String {
+        val network = details.networks?.firstOrNull()
+        val netName = network?.name?.trim().orEmpty()
+        val netLower = netName.lowercase()
+        val countries = (details.originCountry.orEmpty() + listOfNotNull(network?.originCountry))
+            .map { it.uppercase(Locale.US) }
+
+        val timeText = when {
+            "netflix" in netLower || "disney" in netLower || "prime" in netLower ||
+                "amazon" in netLower || "apple tv" in netLower || "hulu" in netLower ||
+                "paramount" in netLower || "skyshowtime" in netLower || "peacock" in netLower ->
+                "Premiera ok. 09:00"
+            "hbo" in netLower || netLower == "max" || "max " in netLower ->
+                "Premiera ok. 03:00"
+            "fox" in netLower || "cbs" in netLower || "nbc" in netLower || "abc" in netLower ||
+                "the cw" in netLower || "amc" in netLower || "fx" == netLower ||
+                "showtime" in netLower || "adult swim" in netLower || "comedy central" in netLower ||
+                "syfy" in netLower || "starz" in netLower ->
+                "Premiera ok. 02:00–03:00"
+            "bbc" in netLower || "itv" in netLower || "channel 4" in netLower || "sky" in netLower ->
+                "Premiera ok. 22:00"
+            "tvp" in netLower || "tvn" in netLower || "polsat" in netLower ||
+                "canal+" in netLower || "player" in netLower || "PL" in countries ->
+                "Premiera ok. 20:00–21:00"
+            "crunchyroll" in netLower || "JP" in countries ->
+                "Premiera ok. 17:00"
+            "US" in countries ->
+                "Premiera ok. 03:00–09:00"
+            else ->
+                "Premiera ok. 09:00"
+        }
+
+        return if (netName.isNotBlank()) "$timeText • $netName" else timeText
     }
 
     /**
@@ -2246,6 +2295,23 @@ class WatchTimeViewModel(
             } else {
                 "Wznowiono oglądanie: ${updated.title}"
             }
+        }
+    }
+
+    /**
+     * Trwale wyłącza lub przywraca dany serial/film z sekcji proponowanych (Główna i Szukaj).
+     */
+    fun toggleExcludeFromRecommendations(mediaId: Long, title: String) {
+        val alreadyExcluded = mediaId in syncManager.excludedRecommendationIds.value
+        if (alreadyExcluded) {
+            syncManager.unexcludeFromRecommendations(mediaId)
+            _statusMessage.value = "Przywrócono do proponowanych: $title"
+            loadRecommendations()
+        } else {
+            syncManager.excludeFromRecommendations(mediaId)
+            _dismissedDiscoveryIds.update { it + mediaId }
+            _recommendations.update { list -> list.filterNot { it.id == mediaId } }
+            _statusMessage.value = "Wyłączono z proponowanych: $title"
         }
     }
 }

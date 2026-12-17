@@ -32,13 +32,13 @@ class RecommendationEngineUseCase(
      * aktorów oraz wykonawców/twórców z już obejrzanych tytułów.
      * Wszystkie już obejrzane oraz znajdujące się w bibliotece pozycje są bezwzględnie wykluczane.
      */
-    suspend fun getRecommendations(): List<TmdbSearchResult> {
+    suspend fun getRecommendations(extraExcludedIds: Set<Long> = emptySet()): List<TmdbSearchResult> {
         return try {
             val watchedRecords = watchRecordDao.getAllRecordsDirect()
             val watchCountByMedia = watchedRecords.groupingBy { it.mediaId }.eachCount()
             val watchedIds = watchCountByMedia.keys
             val libraryIds = mediaDao.getLibraryMediaDirect().map { it.id }.toSet()
-            val excludedIds = (watchedIds + libraryIds).toMutableSet()
+            val excludedIds = (watchedIds + libraryIds + extraExcludedIds).toMutableSet()
 
             val watchedTv = mutableListOf<MediaEntity>()
             val watchedMovies = mutableListOf<MediaEntity>()

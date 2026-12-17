@@ -46,6 +46,7 @@ fun HomeScreen(
 
     val mediaItems by viewModel.mediaProgressList.collectAsState()
     val recommendations by viewModel.recommendations.collectAsState()
+    val excludedRecIds by viewModel.excludedRecommendationIds.collectAsState()
 
     val filteredItems = remember(mediaItems, selectedTab, selectedFilter) {
         val typeFiltered = mediaItems.filter {
@@ -63,10 +64,12 @@ fun HomeScreen(
         }
     }
 
-    val tabRecommendations = remember(recommendations, mediaItems, selectedTab) {
+    val tabRecommendations = remember(recommendations, mediaItems, selectedTab, excludedRecIds) {
         val libraryIds = mediaItems.map { it.media.id }.toSet()
         val targetType = if (selectedTab == 0) "tv" else "movie"
-        recommendations.filter { it.effectiveMediaType == targetType && it.id !in libraryIds }
+        recommendations.filter {
+            it.effectiveMediaType == targetType && it.id !in libraryIds && it.id !in excludedRecIds
+        }
     }
 
     LazyColumn(
