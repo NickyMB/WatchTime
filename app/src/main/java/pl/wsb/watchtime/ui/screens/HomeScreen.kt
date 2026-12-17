@@ -1,8 +1,10 @@
 package pl.wsb.watchtime.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -29,11 +31,14 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import pl.wsb.watchtime.R
 import pl.wsb.watchtime.data.remote.TmdbClient
+import pl.wsb.watchtime.data.remote.model.TmdbSearchResult
 import pl.wsb.watchtime.domain.model.MediaProgressItem
 import pl.wsb.watchtime.ui.theme.DarkBackground
+import pl.wsb.watchtime.ui.theme.DarkCard
 import pl.wsb.watchtime.ui.theme.PurpleAccent
 import pl.wsb.watchtime.ui.viewmodel.WatchTimeViewModel
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     viewModel: WatchTimeViewModel,
@@ -43,6 +48,7 @@ fun HomeScreen(
     var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Moje Seriale, 1 = Moje Filmy
     var selectedFilter by rememberSaveable { mutableIntStateOf(2) } // Domyślnie: 2 = W trakcie (dalej oglądane seriale)
     var isGridView by rememberSaveable { mutableStateOf(false) }
+    var recToExcludeDialog by remember { mutableStateOf<TmdbSearchResult?>(null) }
 
     val mediaItems by viewModel.mediaProgressList.collectAsState()
     val recommendations by viewModel.recommendations.collectAsState()
@@ -70,6 +76,46 @@ fun HomeScreen(
         recommendations.filter {
             it.effectiveMediaType == targetType && it.id !in libraryIds && it.id !in excludedRecIds
         }
+    }
+
+    // Okno po przytrzymaniu karty na liście „Mogą Ci się spodobać”
+    recToExcludeDialog?.let { rec ->
+        AlertDialog(
+            onDismissRequest = { recToExcludeDialog = null },
+            containerColor = DarkCard,
+            titleContentColor = Color.White,
+            textContentColor = Color(0xFFD5D2DF),
+            title = {
+                Text(
+                    text = rec.displayTitle,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            text = {
+                Text(
+                    text = "Czy chcesz wyłączyć ten tytuł z proponowanych? Zawsze możesz go później przywrócić w Ustawieniach.",
+                    fontSize = 14.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.excludeRecommendationItem(rec)
+                        recToExcludeDialog = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF6B81))
+                ) {
+                    Text("Nie proponuj", color = Color.Black, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { recToExcludeDialog = null }) {
+                    Text("Anuluj", color = Color(0xFFB5B2C2))
+                }
+            }
+        )
     }
 
     LazyColumn(
@@ -258,7 +304,13 @@ fun HomeScreen(
                         fontSize = 19.sp,
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "Przytrzymaj kartę, aby wyłączyć tytuł z proponowanych",
+                        color = Color(0xFF9C98A8),
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding = PaddingValues(horizontal = 16.dp)
@@ -269,7 +321,10 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .width(122.dp)
                                     .height(178.dp)
-                                    .clickable { onNavigateToMedia(rec.id, rec.effectiveMediaType) },
+                                    .combinedClickable(
+                                        onClick = { onNavigateToMedia(rec.id, rec.effectiveMediaType) },
+                                        onLongClick = { recToExcludeDialog = rec }
+                                    ),
                                 shape = RoundedCornerShape(14.dp),
                                 colors = CardDefaults.cardColors(containerColor = Color(0xFF22202B))
                             ) {

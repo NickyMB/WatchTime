@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CloudDone
@@ -41,9 +42,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import pl.wsb.watchtime.BuildConfig
 import pl.wsb.watchtime.R
 import pl.wsb.watchtime.data.notifications.NotificationHelper
+import pl.wsb.watchtime.data.remote.TmdbClient
 import pl.wsb.watchtime.data.sync.SyncState
 import pl.wsb.watchtime.data.sync.SystemCalendarHelper
 import pl.wsb.watchtime.data.update.UpdateUiState
@@ -58,7 +61,8 @@ import java.util.Locale
 @Composable
 fun SettingsScreen(
     viewModel: WatchTimeViewModel,
-    listState: LazyListState = rememberLazyListState()
+    listState: LazyListState = rememberLazyListState(),
+    onNavigateToMedia: (Long, String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val autoSyncEnabled by viewModel.autoSyncEnabled.collectAsState()
@@ -70,8 +74,10 @@ fun SettingsScreen(
     val facebookUser by viewModel.facebookUser.collectAsState()
     val userNickname by viewModel.userNickname.collectAsState()
     val friendsList by viewModel.friendsList.collectAsState()
+    val excludedRecommendations by viewModel.excludedRecommendations.collectAsState()
 
     var fbFriendTokenInput by remember { mutableStateOf("") }
+    var showExcludedList by remember { mutableStateOf(false) }
 
     val dateFormatter = remember { SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()) }
 
@@ -993,6 +999,131 @@ fun SettingsScreen(
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold
                         )
+                    }
+                }
+            }
+        }
+
+        // Karta: Lista wyłączonych z proponowanych (po przytrzymaniu lub swipe w lewo)
+        item(key = "excluded_recommendations_card") {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF22202B))
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showExcludedList = !showExcludedList },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Block,
+                                contentDescription = null,
+                                tint = Color(0xFFFF6B81),
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = "Wyłączone z proponowanych (${excludedRecommendations.size})",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp
+                                )
+                                Text(
+                                    text = if (excludedRecommendations.isEmpty()) {
+                                        "Brak wyłączonych tytułów"
+                                    } else {
+                                        if (showExcludedList) "Kliknij, aby zwinąć listę" else "Kliknij, aby zobaczyć i przywrócić"
+                                    },
+                                    color = Color(0xFF9C98A8),
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = null,
+                            tint = Color(0xFF9C98A8)
+                        )
+                    }
+
+                    if (showExcludedList && excludedRecommendations.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            excludedRecommendations.forEach { item ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(Color(0xFF2C2938))
+                                        .clickable { onNavigateToMedia(item.id, item.mediaType) }
+                                        .padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    AsyncImage(
+                                        model = TmdbClient.getImageUrl(item.posterPath, "w154"),
+                                        contentDescription = item.title,
+                                        modifier = Modifier
+                                            .size(width = 38.dp, height = 54.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(Color(0xFF1E1C26)),
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = item.title,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 14.sp,
+                                            maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = if (item.mediaType == "tv") "Serial" else "Film",
+                                            color = PurpleAccent,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    TextButton(
+                                        onClick = { viewModel.restoreExcludedRecommendation(item.id) }
+                                    ) {
+                                        Text(
+                                            text = "Przywróć",
+                                            color = PurpleAccent,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (excludedRecommendations.size > 1) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = { viewModel.clearAllExcludedRecommendations() },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, Color(0xFF4C485B))
+                            ) {
+                                Text(
+                                    text = "Przywróć wszystkie",
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
                     }
                 }
             }

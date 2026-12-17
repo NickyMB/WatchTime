@@ -36,6 +36,13 @@ data class FacebookUserProfile(
     val lastSyncTime: Long
 )
 
+data class ExcludedRecommendationItem(
+    val id: Long,
+    val title: String,
+    val mediaType: String = "tv",
+    val posterPath: String? = null
+)
+
 data class SyncPayload(
     val version: Int = 2,
     val lastSyncTime: Long,
@@ -122,24 +129,56 @@ class GoogleSyncManager(
     private val _localFriends = MutableStateFlow<List<FriendProfileItem>>(loadLocalFriends())
     val localFriends: StateFlow<List<FriendProfileItem>> = _localFriends.asStateFlow()
 
-    private val _excludedRecommendationIds = MutableStateFlow<Set<Long>>(loadExcludedRecommendationIds())
+    private val _excludedRecommendations = MutableStateFlow<List<ExcludedRecommendationItem>>(loadExcludedRecommendations())
+    val excludedRecommendations: StateFlow<List<ExcludedRecommendationItem>> = _excludedRecommendations.asStateFlow()
+
+    private val _excludedRecommendationIds = MutableStateFlow<Set<Long>>(
+        _excludedRecommendations.value.map { it.id }.toSet()
+    )
     val excludedRecommendationIds: StateFlow<Set<Long>> = _excludedRecommendationIds.asStateFlow()
 
-    private fun loadExcludedRecommendationIds(): Set<Long> {
-        val raw = prefs.getStringSet("excluded_recommendation_ids", emptySet()) ?: emptySet()
-        return raw.mapNotNull { it.toLongOrNull() }.toSet()
+    private fun loadExcludedRecommendations(): List<ExcludedRecommendationItem> {
+        val json = prefs.getString("excluded_recommendations_json", null)
+        if (!json.isNullOrBlank()) {
+            return try {
+                val type = object : TypeToken<List<ExcludedRecommendationItem>>() {}.type
+                gson.fromJson<List<ExcludedRecommendationItem>>(json, type) ?: emptyList()
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+        // Migracja ze starszego zapisu samych ID
+        val rawIds = prefs.getStringSet("excluded_recommendation_ids", emptySet()) ?: emptySet()
+        return rawIds.mapNotNull { it.toLongOrNull() }.map { id ->
+            ExcludedRecommendationItem(id = id, title = "Tytuł #$id", mediaType = "tv")
+        }
+    }
+
+    private fun persistExcluded(list: List<ExcludedRecommendationItem>) {
+        _excludedRecommendations.value = list
+        _excludedRecommendationIds.value = list.map { it.id }.toSet()
+        prefs.edit()
+            .putString("excluded_recommendations_json", gson.toJson(list))
+            .putStringSet("excluded_recommendation_ids", list.map { it.id.toString() }.toSet())
+            .apply()
+    }
+
+    fun excludeFromRecommendations(item: ExcludedRecommendationItem) {
+        val updated = listOf(item) + _excludedRecommendations.value.filterNot { it.id == item.id }
+        persistExcluded(updated)
     }
 
     fun excludeFromRecommendations(mediaId: Long) {
-        val updated = _excludedRecommendationIds.value + mediaId
-        _excludedRecommendationIds.value = updated
-        prefs.edit().putStringSet("excluded_recommendation_ids", updated.map { it.toString() }.toSet()).apply()
+        excludeFromRecommendations(ExcludedRecommendationItem(id = mediaId, title = "Tytuł #$mediaId"))
     }
 
     fun unexcludeFromRecommendations(mediaId: Long) {
-        val updated = _excludedRecommendationIds.value - mediaId
-        _excludedRecommendationIds.value = updated
-        prefs.edit().putStringSet("excluded_recommendation_ids", updated.map { it.toString() }.toSet()).apply()
+        val updated = _excludedRecommendations.value.filterNot { it.id == mediaId }
+        persistExcluded(updated)
+    }
+
+    fun clearExcludedRecommendations() {
+        persistExcluded(emptyList())
     }
 
     private fun loadOrGenerateFriendCode(): String {

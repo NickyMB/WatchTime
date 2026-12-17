@@ -414,7 +414,7 @@ fun SearchScreen(
                     TinderSwipeDeck(
                         currentCard = topCard,
                         nextCard = nextCard,
-                        onSwipeLeft = { viewModel.dismissDiscoveryCard(topCard.id) },
+                        onSwipeLeft = { viewModel.excludeRecommendationItem(topCard) },
                         onSwipeRight = { viewModel.swipeRightAddToLibrary(topCard) },
                         onOpenDetails = { onNavigateToMedia(topCard.id, topCard.effectiveMediaType) }
                     )
@@ -465,7 +465,7 @@ fun SearchScreen(
                             Spacer(modifier = Modifier.height(8.dp))
                             TextButton(
                                 onClick = {
-                                    viewModel.toggleExcludeFromRecommendations(topCard.id, topCard.displayTitle)
+                                    viewModel.excludeRecommendationItem(topCard)
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -942,9 +942,9 @@ private fun TinderCardContent(
                         .padding(horizontal = 14.dp, vertical = 6.dp)
                 ) {
                     Text(
-                        text = "POMIŃ ✕",
+                        text = "NIE PROPONUJ ✕",
                         color = Color(0xFFFF5252),
-                        fontSize = 22.sp,
+                        fontSize = 20.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                 }

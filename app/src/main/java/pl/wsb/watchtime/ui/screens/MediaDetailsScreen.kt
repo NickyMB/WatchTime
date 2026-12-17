@@ -240,7 +240,14 @@ fun MediaDetailsScreen(
                 val isExcludedFromRecs = media.id in excludedRecIds
                 val blockColor = Color(0xFFFF6B81)
                 OutlinedButton(
-                    onClick = { viewModel.toggleExcludeFromRecommendations(media.id, media.title) },
+                    onClick = {
+                        viewModel.toggleExcludeFromRecommendations(
+                            mediaId = media.id,
+                            title = media.title,
+                            mediaType = media.mediaType,
+                            posterPath = media.posterPath
+                        )
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.outlinedButtonColors(

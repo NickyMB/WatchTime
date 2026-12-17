@@ -24,6 +24,7 @@ import pl.wsb.watchtime.data.remote.SupabaseUserProfileDto
 import pl.wsb.watchtime.data.remote.TmdbApiService
 import pl.wsb.watchtime.data.remote.TmdbClient
 import pl.wsb.watchtime.data.remote.model.*
+import pl.wsb.watchtime.data.sync.ExcludedRecommendationItem
 import pl.wsb.watchtime.data.sync.FacebookUserProfile
 import pl.wsb.watchtime.data.sync.GoogleSyncManager
 import pl.wsb.watchtime.data.sync.GoogleUserProfile
@@ -304,6 +305,7 @@ class WatchTimeViewModel(
     val friendsList: StateFlow<List<FriendProfileItem>> = syncManager.localFriends
     val myFriendCode: StateFlow<String> = syncManager.friendCode
     val excludedRecommendationIds: StateFlow<Set<Long>> = syncManager.excludedRecommendationIds
+    val excludedRecommendations: StateFlow<List<ExcludedRecommendationItem>> = syncManager.excludedRecommendations
 
     // Synchronizacja i ustawienia
     val googleUser: StateFlow<GoogleUserProfile?> = syncManager.currentUser
@@ -2301,17 +2303,58 @@ class WatchTimeViewModel(
     /**
      * Trwale wyłącza lub przywraca dany serial/film z sekcji proponowanych (Główna i Szukaj).
      */
-    fun toggleExcludeFromRecommendations(mediaId: Long, title: String) {
+    fun toggleExcludeFromRecommendations(
+        mediaId: Long,
+        title: String,
+        mediaType: String = "tv",
+        posterPath: String? = null
+    ) {
         val alreadyExcluded = mediaId in syncManager.excludedRecommendationIds.value
         if (alreadyExcluded) {
             syncManager.unexcludeFromRecommendations(mediaId)
             _statusMessage.value = "Przywrócono do proponowanych: $title"
             loadRecommendations()
         } else {
-            syncManager.excludeFromRecommendations(mediaId)
+            syncManager.excludeFromRecommendations(
+                ExcludedRecommendationItem(
+                    id = mediaId,
+                    title = title,
+                    mediaType = mediaType,
+                    posterPath = posterPath
+                )
+            )
             _dismissedDiscoveryIds.update { it + mediaId }
             _recommendations.update { list -> list.filterNot { it.id == mediaId } }
             _statusMessage.value = "Wyłączono z proponowanych: $title"
         }
+    }
+
+    fun excludeRecommendationItem(item: TmdbSearchResult) {
+        syncManager.excludeFromRecommendations(
+            ExcludedRecommendationItem(
+                id = item.id,
+                title = item.displayTitle,
+                mediaType = item.effectiveMediaType,
+                posterPath = item.posterPath
+            )
+        )
+        _dismissedDiscoveryIds.update { it + item.id }
+        _recommendations.update { list -> list.filterNot { it.id == item.id } }
+        _statusMessage.value = "Wyłączono z proponowanych: ${item.displayTitle}"
+    }
+
+    fun restoreExcludedRecommendation(mediaId: Long) {
+        val existing = syncManager.excludedRecommendations.value.firstOrNull { it.id == mediaId }
+        syncManager.unexcludeFromRecommendations(mediaId)
+        _dismissedDiscoveryIds.update { it - mediaId }
+        _statusMessage.value = "Przywrócono do proponowanych: ${existing?.title ?: "tytuł"}"
+        loadRecommendations()
+    }
+
+    fun clearAllExcludedRecommendations() {
+        syncManager.clearExcludedRecommendations()
+        _dismissedDiscoveryIds.value = emptySet()
+        _statusMessage.value = "Przywrócono wszystkie wyłączone propozycje."
+        loadRecommendations()
     }
 }
