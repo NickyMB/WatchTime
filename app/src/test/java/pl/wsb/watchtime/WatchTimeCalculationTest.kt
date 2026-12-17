@@ -49,7 +49,9 @@ class WatchTimeCalculationTest {
                 override fun getAllRecords() = throw NotImplementedError()
                 override suspend fun getAllRecordsDirect() = throw NotImplementedError()
                 override fun getRecordsForMedia(mediaId: Long) = throw NotImplementedError()
+                override suspend fun getRecordsForMediaDirect(mediaId: Long) = throw NotImplementedError()
                 override fun getRecordsForSeason(mediaId: Long, seasonNumber: Int) = throw NotImplementedError()
+                override suspend fun getRecordsForSeasonDirect(mediaId: Long, seasonNumber: Int) = throw NotImplementedError()
                 override suspend fun getRecord(mediaId: Long, seasonNumber: Int, episodeNumber: Int) = throw NotImplementedError()
                 override suspend fun insertRecord(record: pl.wsb.watchtime.data.local.entity.WatchRecordEntity) = 1L
                 override suspend fun insertRecords(records: List<pl.wsb.watchtime.data.local.entity.WatchRecordEntity>) {}
@@ -87,7 +89,9 @@ class WatchTimeCalculationTest {
                 override fun getAllRecords() = throw NotImplementedError()
                 override suspend fun getAllRecordsDirect() = throw NotImplementedError()
                 override fun getRecordsForMedia(mediaId: Long) = throw NotImplementedError()
+                override suspend fun getRecordsForMediaDirect(mediaId: Long) = throw NotImplementedError()
                 override fun getRecordsForSeason(mediaId: Long, seasonNumber: Int) = throw NotImplementedError()
+                override suspend fun getRecordsForSeasonDirect(mediaId: Long, seasonNumber: Int) = throw NotImplementedError()
                 override suspend fun getRecord(mediaId: Long, seasonNumber: Int, episodeNumber: Int) = throw NotImplementedError()
                 override suspend fun insertRecord(record: pl.wsb.watchtime.data.local.entity.WatchRecordEntity) = 1L
                 override suspend fun insertRecords(records: List<pl.wsb.watchtime.data.local.entity.WatchRecordEntity>) {}
