@@ -127,8 +127,13 @@ fun WatchTimeNavGraph(
                         }
                     },
                     dismissButton = {
-                        TextButton(onClick = { viewModel.dismissUpdateDialog() }) {
-                            Text("Później", color = Color(0xFF9C98A8))
+                        androidx.compose.foundation.layout.Row {
+                            TextButton(onClick = { viewModel.skipUpdateVersion(st.update.latestVersion) }) {
+                                Text("Pomiń wersję", color = Color(0xFFFFB74D))
+                            }
+                            TextButton(onClick = { viewModel.dismissUpdateDialog() }) {
+                                Text("Później", color = Color(0xFF9C98A8))
+                            }
                         }
                     }
                 )

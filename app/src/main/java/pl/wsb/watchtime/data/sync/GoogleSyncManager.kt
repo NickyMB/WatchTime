@@ -233,6 +233,16 @@ class GoogleSyncManager(
         persistDislikedGenres(emptyMap())
     }
 
+    fun getSkippedUpdateVersion(): String? = prefs.getString("skipped_update_version", null)
+
+    fun setSkippedUpdateVersion(version: String?) {
+        if (version.isNullOrBlank()) {
+            prefs.edit().remove("skipped_update_version").apply()
+        } else {
+            prefs.edit().putString("skipped_update_version", version.trim()).apply()
+        }
+    }
+
     private fun loadOrGenerateFriendCode(): String {
         val existing = prefs.getString("my_friend_code", null)
         if (!existing.isNullOrBlank()) return existing

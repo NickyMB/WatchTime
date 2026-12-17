@@ -367,8 +367,13 @@ class WatchTimeViewModel(
             result.fold(
                 onSuccess = { available ->
                     if (available != null) {
-                        _updateState.value = UpdateUiState.UpdateAvailable(available)
-                        _showUpdateDialog.value = true
+                        val skipped = syncManager.getSkippedUpdateVersion()
+                        if (!manual && skipped == available.latestVersion) {
+                            _updateState.value = UpdateUiState.Idle
+                        } else {
+                            _updateState.value = UpdateUiState.UpdateAvailable(available)
+                            _showUpdateDialog.value = true
+                        }
                     } else if (manual) {
                         _updateState.value = UpdateUiState.UpToDate
                         _statusMessage.value = "Masz już najnowszą wersję WatchTime!"
@@ -387,6 +392,13 @@ class WatchTimeViewModel(
 
     fun dismissUpdateDialog() {
         _showUpdateDialog.value = false
+    }
+
+    fun skipUpdateVersion(version: String) {
+        syncManager.setSkippedUpdateVersion(version)
+        _showUpdateDialog.value = false
+        _updateState.value = UpdateUiState.Idle
+        _statusMessage.value = "Pominięto wersję v$version – przypomnimy dopiero przy kolejnej."
     }
 
     fun downloadAndInstallUpdate(context: Context, update: AvailableUpdate) {
