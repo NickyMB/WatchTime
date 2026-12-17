@@ -123,7 +123,10 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Icon(
                                 imageVector = Icons.Default.CloudDone,
                                 contentDescription = null,
@@ -135,9 +138,12 @@ fun SettingsScreen(
                                 text = "Automatyczna synchronizacja",
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 17.sp
+                                fontSize = 16.sp,
+                                maxLines = 2
                             )
                         }
+
+                        Spacer(modifier = Modifier.width(10.dp))
 
                         Box(
                             modifier = Modifier
@@ -149,7 +155,9 @@ fun SettingsScreen(
                                 text = if (autoSyncEnabled) "Aktywna" else "Wyłączona",
                                 color = if (autoSyncEnabled) SuccessGreen else Color.Gray,
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -174,7 +182,10 @@ fun SettingsScreen(
                             text = "Synchronizuj automatycznie w tle",
                             color = Color.White,
                             fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp)
                         )
                         Switch(
                             checked = autoSyncEnabled,
