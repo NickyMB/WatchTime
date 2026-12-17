@@ -58,10 +58,10 @@ fun HomeScreen(
         }
     }
 
-    val tabRecommendations = remember(recommendations, selectedTab) {
+    val tabRecommendations = remember(recommendations, mediaItems, selectedTab) {
+        val libraryIds = mediaItems.map { it.media.id }.toSet()
         val targetType = if (selectedTab == 0) "tv" else "movie"
-        val matching = recommendations.filter { it.effectiveMediaType == targetType }
-        if (matching.isNotEmpty()) matching else recommendations
+        recommendations.filter { it.effectiveMediaType == targetType && it.id !in libraryIds }
     }
 
     LazyColumn(

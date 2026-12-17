@@ -339,6 +339,7 @@ class WatchTimeViewModel(
     }
 
     private fun scheduleAutoSync() {
+        loadRecommendations()
         if (!syncManager.autoSyncEnabled.value) return
         autoSyncJob?.cancel()
         autoSyncJob = viewModelScope.launch(Dispatchers.IO) {
