@@ -225,9 +225,13 @@ class WatchTimeViewModel(
     private val _viewerTasteProfile = MutableStateFlow(ViewerTasteProfile(isLoading = true))
     val viewerTasteProfile: StateFlow<ViewerTasteProfile> = _viewerTasteProfile.asStateFlow()
 
-    // Karty pominięte w widoku przesuwania (Tinder-style) w zakładce Szukaj
+    // Karty pominięte w widoku przesuwania (Tinder-style) w zakładce Szukaj + historia do przycisku Cofnij
     private val _dismissedDiscoveryIds = MutableStateFlow<Set<Long>>(emptySet())
     val dismissedDiscoveryIds: StateFlow<Set<Long>> = _dismissedDiscoveryIds.asStateFlow()
+
+    private val discoverySwipeHistory = ArrayDeque<Pair<TmdbSearchResult, String>>()
+    private val _canUndoDiscoverySwipe = MutableStateFlow(false)
+    val canUndoDiscoverySwipe: StateFlow<Boolean> = _canUndoDiscoverySwipe.asStateFlow()
 
     // Grupy nadchodzących odcinków (Kalendarz)
     private val _calendarGroups = MutableStateFlow<List<UpcomingGroup>>(emptyList())
@@ -1098,6 +1102,8 @@ class WatchTimeViewModel(
     }
 
     fun swipeRightAddToLibrary(item: TmdbSearchResult) {
+        discoverySwipeHistory.addLast(item to "right")
+        _canUndoDiscoverySwipe.value = true
         _dismissedDiscoveryIds.update { it + item.id }
         viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -2494,7 +2500,39 @@ class WatchTimeViewModel(
         }
     }
 
+    fun markDiscoveryCardWatched(item: TmdbSearchResult) {
+        discoverySwipeHistory.addLast(item to "watched")
+        _canUndoDiscoverySwipe.value = true
+        _dismissedDiscoveryIds.update { it + item.id }
+        quickMarkSearchItemWatched(item)
+    }
+
+    fun undoLastDiscoverySwipe() {
+        val last = discoverySwipeHistory.removeLastOrNull() ?: return
+        _canUndoDiscoverySwipe.value = discoverySwipeHistory.isNotEmpty()
+        val (item, action) = last
+
+        _dismissedDiscoveryIds.update { it - item.id }
+        if (action == "left") {
+            syncManager.unexcludeFromRecommendations(item.id)
+        } else if (action == "right") {
+            viewModelScope.launch(Dispatchers.IO) {
+                val existing = mediaDao.getMediaByIdDirect(item.id)
+                val hasRecords = watchDao.getAllRecordsDirect().any { it.mediaId == item.id }
+                if (existing != null && existing.inLibrary && !hasRecords) {
+                    mediaDao.updateMedia(existing.copy(inLibrary = false))
+                }
+            }
+        }
+        // Przywróć cofniętą kartę dokładnie na sam wierzch talii
+        _recommendations.update { list ->
+            listOf(item) + list.filterNot { it.id == item.id }
+        }
+    }
+
     fun excludeRecommendationItem(item: TmdbSearchResult, silent: Boolean = false) {
+        discoverySwipeHistory.addLast(item to "left")
+        _canUndoDiscoverySwipe.value = true
         val prevDislikes = syncManager.dislikedGenreCounts.value
         val genres = item.genreIds.orEmpty()
         syncManager.excludeFromRecommendations(

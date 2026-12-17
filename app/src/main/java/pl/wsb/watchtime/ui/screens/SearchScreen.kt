@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.CheckCircle
@@ -88,6 +89,7 @@ fun SearchScreen(
     val isLoadingMoreDiscovery by viewModel.isLoadingMoreDiscovery.collectAsState()
     val libraryMedia by viewModel.libraryMedia.collectAsState()
     val dismissedDiscoveryIds by viewModel.dismissedDiscoveryIds.collectAsState()
+    val canUndoDiscoverySwipe by viewModel.canUndoDiscoverySwipe.collectAsState()
     val excludedRecIds by viewModel.excludedRecommendationIds.collectAsState()
     val dislikedGenreCounts by viewModel.dislikedGenreCounts.collectAsState()
     var discoveryFilter by rememberSaveable { mutableIntStateOf(0) } // 0 = Oba, 1 = Seriale, 2 = Filmy
@@ -429,12 +431,11 @@ fun SearchScreen(
                     TinderSwipeDeck(
                         currentCard = topCard,
                         nextCard = nextCard,
+                        canUndo = canUndoDiscoverySwipe,
+                        onUndo = { viewModel.undoLastDiscoverySwipe() },
                         onSwipeLeft = { viewModel.excludeRecommendationItem(topCard, silent = true) },
                         onSwipeRight = { viewModel.swipeRightAddToLibrary(topCard) },
-                        onMarkWatched = {
-                            viewModel.dismissDiscoveryCard(topCard.id)
-                            viewModel.quickMarkSearchItemWatched(topCard)
-                        },
+                        onMarkWatched = { viewModel.markDiscoveryCardWatched(topCard) },
                         onOpenDetails = { onNavigateToMedia(topCard.id, topCard.effectiveMediaType) }
                     )
                 }
@@ -690,6 +691,8 @@ private fun SearchResultCard(
 private fun TinderSwipeDeck(
     currentCard: TmdbSearchResult,
     nextCard: TmdbSearchResult?,
+    canUndo: Boolean,
+    onUndo: () -> Unit,
     onSwipeLeft: () -> Unit,
     onSwipeRight: () -> Unit,
     onMarkWatched: () -> Unit,
@@ -780,12 +783,31 @@ private fun TinderSwipeDeck(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Przyciski akcji pod kartą: Nie proponuj (✕) / Obejrzane (✓) / Szczegóły (ℹ) / Dodaj (♥)
+        // Przyciski akcji pod kartą: Cofnij (↩) / Nie proponuj (✕) / Obejrzane (✓) / Szczegóły (ℹ) / Dodaj (♥)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            FilledIconButton(
+                onClick = onUndo,
+                enabled = canUndo,
+                modifier = Modifier.size(44.dp),
+                shape = CircleShape,
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = Color(0xFF332B1E),
+                    contentColor = Color(0xFFFFB74D),
+                    disabledContainerColor = Color(0xFF22202B),
+                    disabledContentColor = Color(0xFF555164)
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Undo,
+                    contentDescription = "Cofnij",
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+
             FilledIconButton(
                 onClick = {
                     scope.launch {
@@ -793,7 +815,7 @@ private fun TinderSwipeDeck(
                         onSwipeLeft()
                     }
                 },
-                modifier = Modifier.size(54.dp),
+                modifier = Modifier.size(52.dp),
                 shape = CircleShape,
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = Color(0xFF3A1F28),
@@ -803,7 +825,7 @@ private fun TinderSwipeDeck(
                 Icon(
                     imageVector = Icons.Default.Close,
                     contentDescription = "Nie proponuj",
-                    modifier = Modifier.size(26.dp)
+                    modifier = Modifier.size(25.dp)
                 )
             }
 
@@ -819,21 +841,21 @@ private fun TinderSwipeDeck(
                     containerColor = Color(0xFF28223D),
                     contentColor = Color(0xFF4DD0E1)
                 ),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.CheckCircle,
                     contentDescription = "Obejrzane",
                     tint = Color(0xFF4DD0E1),
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(17.dp)
                 )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Obejrzane", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Spacer(modifier = Modifier.width(5.dp))
+                Text("Obejrzane", fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
 
             FilledIconButton(
                 onClick = onOpenDetails,
-                modifier = Modifier.size(46.dp),
+                modifier = Modifier.size(44.dp),
                 shape = CircleShape,
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = Color(0xFF2B2738),
@@ -843,7 +865,7 @@ private fun TinderSwipeDeck(
                 Icon(
                     imageVector = Icons.Default.Info,
                     contentDescription = "Szczegóły",
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(21.dp)
                 )
             }
 
@@ -854,7 +876,7 @@ private fun TinderSwipeDeck(
                         onSwipeRight()
                     }
                 },
-                modifier = Modifier.size(54.dp),
+                modifier = Modifier.size(52.dp),
                 shape = CircleShape,
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = Color(0xFF1D3A2B),
