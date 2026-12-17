@@ -828,16 +828,37 @@ private fun TinderSwipeDeck(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Przyciski akcji pod kartą: Cofnij (↩) / Nie proponuj (✕) / Obejrzane (✓) / Szczegóły (ℹ) / Dodaj (♥)
+        // Przyciski akcji pod kartą: skrajne Usuń (✕) i Polub (♥), w środku Cofnij (↩) / Obejrzane (✓) / Szczegóły (ℹ)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             FilledIconButton(
+                onClick = {
+                    scope.launch {
+                        offsetX.animateTo(-1100f, tween(240))
+                        onSwipeLeft()
+                    }
+                },
+                modifier = Modifier.size(56.dp),
+                shape = CircleShape,
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = Color(0xFF3A1F28),
+                    contentColor = Color(0xFFFF6B81)
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Usuń / Nie proponuj",
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+
+            FilledIconButton(
                 onClick = onUndo,
                 enabled = canUndo,
-                modifier = Modifier.size(44.dp),
+                modifier = Modifier.size(42.dp),
                 shape = CircleShape,
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = Color(0xFF332B1E),
@@ -849,28 +870,7 @@ private fun TinderSwipeDeck(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.Undo,
                     contentDescription = "Cofnij",
-                    modifier = Modifier.size(21.dp)
-                )
-            }
-
-            FilledIconButton(
-                onClick = {
-                    scope.launch {
-                        offsetX.animateTo(-1100f, tween(240))
-                        onSwipeLeft()
-                    }
-                },
-                modifier = Modifier.size(52.dp),
-                shape = CircleShape,
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = Color(0xFF3A1F28),
-                    contentColor = Color(0xFFFF6B81)
-                )
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "Nie proponuj",
-                    modifier = Modifier.size(25.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
 
@@ -900,7 +900,7 @@ private fun TinderSwipeDeck(
 
             FilledIconButton(
                 onClick = onOpenDetails,
-                modifier = Modifier.size(44.dp),
+                modifier = Modifier.size(42.dp),
                 shape = CircleShape,
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = Color(0xFF2B2738),
@@ -910,7 +910,7 @@ private fun TinderSwipeDeck(
                 Icon(
                     imageVector = Icons.Default.Info,
                     contentDescription = "Szczegóły",
-                    modifier = Modifier.size(21.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
 
@@ -921,7 +921,7 @@ private fun TinderSwipeDeck(
                         onSwipeRight()
                     }
                 },
-                modifier = Modifier.size(52.dp),
+                modifier = Modifier.size(56.dp),
                 shape = CircleShape,
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = Color(0xFF1D3A2B),
