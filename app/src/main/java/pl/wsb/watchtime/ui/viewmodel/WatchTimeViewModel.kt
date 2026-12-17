@@ -13,9 +13,14 @@ import pl.wsb.watchtime.data.local.AppDatabase
 import pl.wsb.watchtime.data.local.entity.CommentEntity
 import pl.wsb.watchtime.data.local.entity.MediaEntity
 import pl.wsb.watchtime.data.local.entity.WatchRecordEntity
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
+import pl.wsb.watchtime.data.remote.FriendWatchingItem
 import pl.wsb.watchtime.data.remote.SupabaseClient
+import pl.wsb.watchtime.data.remote.SupabaseFriendshipDto
 import pl.wsb.watchtime.data.remote.SupabaseInsertCommentRequest
 import pl.wsb.watchtime.data.remote.SupabaseLikeRequest
+import pl.wsb.watchtime.data.remote.SupabaseUserProfileDto
 import pl.wsb.watchtime.data.remote.TmdbApiService
 import pl.wsb.watchtime.data.remote.TmdbClient
 import pl.wsb.watchtime.data.remote.model.*
@@ -254,6 +259,10 @@ class WatchTimeViewModel(
     private val _showUpdateDialog = MutableStateFlow(false)
     val showUpdateDialog: StateFlow<Boolean> = _showUpdateDialog.asStateFlow()
 
+    // Znajomi (zapisywani wyłącznie lokalnie na telefonie – bez serwera!)
+    val friendsList: StateFlow<List<FriendProfileItem>> = syncManager.localFriends
+    val myFriendCode: StateFlow<String> = syncManager.friendCode
+
     // Synchronizacja i ustawienia
     val googleUser: StateFlow<GoogleUserProfile?> = syncManager.currentUser
     val syncState: StateFlow<SyncState> = syncManager.syncState
@@ -362,6 +371,59 @@ class WatchTimeViewModel(
             delay(800)
             syncManager.performSync()
         }
+    }
+
+    fun updateMyNickname(nick: String) {
+        syncManager.setUserNickname(nick)
+    }
+
+    /**
+     * Buduje wiadomość zaproszenia (do wysłania na Facebooku / Messengerze)
+     * z zakodowanym tokenem profilu WT1:... – bez zapisywania znajomych na serwerze.
+     */
+    fun buildFacebookInviteMessage(): String {
+        val stats = watchStats.value
+        val items = mediaProgressList.value.take(10).map { item ->
+            FriendWatchingItem(
+                id = item.media.id,
+                title = item.media.title,
+                mediaType = item.media.mediaType,
+                posterPath = item.media.posterPath,
+                watchedCount = item.watchedEpisodesCount,
+                totalCount = item.totalEpisodesCount
+            )
+        }
+        val myProfile = FriendProfileItem(
+            friendCode = syncManager.friendCode.value,
+            nickname = syncManager.userNickname.value,
+            totalMinutes = stats.totalMinutes,
+            watchedMoviesCount = stats.watchedMoviesCount,
+            watchedEpisodesCount = stats.watchedEpisodesCount,
+            watchingItems = items
+        )
+        val token = syncManager.encodeFriendProfileToken(myProfile)
+        return "Hej! Porównaj ze mną co oglądamy w WatchTime (${WatchStats.formatMinutes(stats.totalMinutes)}).\n" +
+            "Wklej ten kod w zakładce Statystyki -> Znajomi:\n\n$token\n\n" +
+            "Pobierz WatchTime: https://github.com/NickyMB/WatchTime/releases/latest/download/WatchTime.apk"
+    }
+
+    fun addFriendFromInviteText(rawInput: String) {
+        val parsed = syncManager.decodeFriendProfileToken(rawInput)
+        if (parsed == null) {
+            _statusMessage.value = "Nieprawidłowy kod znajomego. Wklej wiadomość z kodem WT1:... z Facebooka/Messengera."
+            return
+        }
+        if (parsed.friendCode == syncManager.friendCode.value) {
+            _statusMessage.value = "To jest Twój własny profil!"
+            return
+        }
+        syncManager.saveLocalFriend(parsed)
+        _statusMessage.value = "Dodano znajomego: ${parsed.nickname} (zapisano lokalnie na telefonie)!"
+    }
+
+    fun removeFriend(friendCode: String) {
+        syncManager.removeLocalFriend(friendCode)
+        _statusMessage.value = "Usunięto znajomego z listy."
     }
 
     private suspend fun refreshLibraryMetadataFromTmdb() {

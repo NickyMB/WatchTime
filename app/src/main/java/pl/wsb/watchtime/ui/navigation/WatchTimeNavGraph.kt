@@ -230,7 +230,10 @@ fun WatchTimeNavGraph(
             }
             composable(Screen.Stats.route) {
                 StatsScreen(
-                    viewModel = viewModel
+                    viewModel = viewModel,
+                    onNavigateToMedia = { id, type ->
+                        navController.navigate("media_details/$id/$type")
+                    }
                 )
             }
             composable(Screen.Settings.route) {

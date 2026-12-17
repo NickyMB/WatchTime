@@ -151,3 +151,12 @@ data class EpisodeDetailsUiState(
     val musicAndSound: List<Pair<String, String>> = emptyList(), // name to job
     val comments: List<CombinedComment> = emptyList()
 )
+
+data class FriendProfileItem(
+    val friendCode: String,
+    val nickname: String,
+    val totalMinutes: Int,
+    val watchedMoviesCount: Int,
+    val watchedEpisodesCount: Int,
+    val watchingItems: List<pl.wsb.watchtime.data.remote.FriendWatchingItem> = emptyList()
+)

@@ -3,7 +3,9 @@ package pl.wsb.watchtime.data.sync
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
+import android.util.Base64
 import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,7 +15,12 @@ import pl.wsb.watchtime.data.local.AppDatabase
 import pl.wsb.watchtime.data.local.entity.CommentEntity
 import pl.wsb.watchtime.data.local.entity.MediaEntity
 import pl.wsb.watchtime.data.local.entity.WatchRecordEntity
+import pl.wsb.watchtime.domain.model.FriendProfileItem
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
 
 data class GoogleUserProfile(
     val email: String,
@@ -71,6 +78,74 @@ class GoogleSyncManager(
 
     private val _userNickname = MutableStateFlow(prefs.getString("public_nickname", "Widz WatchTime") ?: "Widz WatchTime")
     val userNickname: StateFlow<String> = _userNickname.asStateFlow()
+
+    private val _friendCode = MutableStateFlow(loadOrGenerateFriendCode())
+    val friendCode: StateFlow<String> = _friendCode.asStateFlow()
+
+    private val _localFriends = MutableStateFlow<List<FriendProfileItem>>(loadLocalFriends())
+    val localFriends: StateFlow<List<FriendProfileItem>> = _localFriends.asStateFlow()
+
+    private fun loadOrGenerateFriendCode(): String {
+        val existing = prefs.getString("my_friend_code", null)
+        if (!existing.isNullOrBlank()) return existing
+        val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        val randomPart = (1..5).map { chars.random() }.joinToString("")
+        val generated = "WT-$randomPart"
+        prefs.edit().putString("my_friend_code", generated).apply()
+        return generated
+    }
+
+    private fun loadLocalFriends(): List<FriendProfileItem> {
+        val json = prefs.getString("local_friends_json", null) ?: return emptyList()
+        return try {
+            val type = object : TypeToken<List<FriendProfileItem>>() {}.type
+            gson.fromJson<List<FriendProfileItem>>(json, type) ?: emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveLocalFriend(friend: FriendProfileItem) {
+        val updated = (_localFriends.value.filterNot { it.friendCode == friend.friendCode } + friend)
+            .sortedByDescending { it.totalMinutes }
+        _localFriends.value = updated
+        prefs.edit().putString("local_friends_json", gson.toJson(updated)).apply()
+    }
+
+    fun removeLocalFriend(friendCode: String) {
+        val updated = _localFriends.value.filterNot { it.friendCode == friendCode }
+        _localFriends.value = updated
+        prefs.edit().putString("local_friends_json", gson.toJson(updated)).apply()
+    }
+
+    /**
+     * Koduje profil użytkownika w kompaktowy token WT1:... (GZIP + Base64) do wysłania przez Facebooka / Messengera.
+     * Zero przechowywania znajomych na jakimkolwiek serwerze.
+     */
+    fun encodeFriendProfileToken(profile: FriendProfileItem): String {
+        val jsonBytes = gson.toJson(profile).toByteArray(Charsets.UTF_8)
+        val baos = ByteArrayOutputStream()
+        GZIPOutputStream(baos).use { it.write(jsonBytes) }
+        val encoded = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP or Base64.URL_SAFE)
+        return "WT1:$encoded"
+    }
+
+    /**
+     * Odczytuje token WT1:... nawet jeśli użytkownik wkleił całą wiadomość z Messengera lub Facebooka.
+     */
+    fun decodeFriendProfileToken(rawText: String): FriendProfileItem? {
+        val match = Regex("WT1:[A-Za-z0-9_\\-+=]+").find(rawText.trim()) ?: return null
+        val payloadB64 = match.value.removePrefix("WT1:")
+        return try {
+            val compressed = Base64.decode(payloadB64, Base64.URL_SAFE or Base64.NO_WRAP)
+            val json = GZIPInputStream(ByteArrayInputStream(compressed))
+                .bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
+            gson.fromJson(json, FriendProfileItem::class.java)
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     fun setUserNickname(nick: String) {
         val cleaned = nick.trim().ifBlank { "Widz WatchTime" }

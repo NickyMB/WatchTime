@@ -10,6 +10,10 @@
 -keep class pl.wsb.watchtime.data.remote.SupabaseCommentDto { *; }
 -keep class pl.wsb.watchtime.data.remote.SupabaseInsertCommentRequest { *; }
 -keep class pl.wsb.watchtime.data.remote.SupabaseLikeRequest { *; }
+-keep class pl.wsb.watchtime.data.remote.FriendWatchingItem { *; }
+-keep class pl.wsb.watchtime.domain.model.FriendProfileItem { *; }
+-keep class pl.wsb.watchtime.data.remote.SupabaseUserProfileDto { *; }
+-keep class pl.wsb.watchtime.data.remote.SupabaseFriendshipDto { *; }
 -keep class pl.wsb.watchtime.data.update.GitHubReleaseDto { *; }
 -keep class pl.wsb.watchtime.data.update.GitHubAssetDto { *; }
 -keep class pl.wsb.watchtime.data.local.entity.** { *; }

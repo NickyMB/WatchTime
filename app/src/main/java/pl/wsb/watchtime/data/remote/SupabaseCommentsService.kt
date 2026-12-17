@@ -8,6 +8,7 @@ import pl.wsb.watchtime.BuildConfig
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Headers
 import retrofit2.http.POST
@@ -39,6 +40,30 @@ data class SupabaseLikeRequest(
     @SerializedName("p_comment_id") val commentId: Long
 )
 
+data class FriendWatchingItem(
+    val id: Long,
+    val title: String,
+    val mediaType: String,
+    val posterPath: String? = null,
+    val watchedCount: Int = 0,
+    val totalCount: Int = 1
+)
+
+data class SupabaseUserProfileDto(
+    @SerializedName("friend_code") val friendCode: String,
+    val nickname: String,
+    @SerializedName("total_minutes") val totalMinutes: Int = 0,
+    @SerializedName("watched_movies_count") val watchedMoviesCount: Int = 0,
+    @SerializedName("watched_episodes_count") val watchedEpisodesCount: Int = 0,
+    @SerializedName("watching_json") val watchingJson: String = "[]",
+    @SerializedName("updated_at") val updatedAt: String? = null
+)
+
+data class SupabaseFriendshipDto(
+    @SerializedName("user_code") val userCode: String,
+    @SerializedName("friend_code") val friendCode: String
+)
+
 interface SupabaseCommentsApi {
 
     @GET("rest/v1/comments")
@@ -59,6 +84,39 @@ interface SupabaseCommentsApi {
     @POST("rest/v1/rpc/increment_comment_like")
     suspend fun incrementLike(
         @Body request: SupabaseLikeRequest
+    )
+
+    @Headers("Prefer: resolution=merge-duplicates,return=representation")
+    @POST("rest/v1/user_profiles")
+    suspend fun upsertUserProfile(
+        @Body profile: SupabaseUserProfileDto
+    ): List<SupabaseUserProfileDto>
+
+    @GET("rest/v1/user_profiles")
+    suspend fun getProfileByCode(
+        @Query("friend_code") friendCodeFilter: String
+    ): List<SupabaseUserProfileDto>
+
+    @GET("rest/v1/user_profiles")
+    suspend fun getProfilesByCodes(
+        @Query("friend_code") friendCodesInFilter: String
+    ): List<SupabaseUserProfileDto>
+
+    @Headers("Prefer: resolution=ignore-duplicates")
+    @POST("rest/v1/friendships")
+    suspend fun addFriendship(
+        @Body friendship: SupabaseFriendshipDto
+    )
+
+    @GET("rest/v1/friendships")
+    suspend fun getFriendships(
+        @Query("user_code") userCodeFilter: String
+    ): List<SupabaseFriendshipDto>
+
+    @DELETE("rest/v1/friendships")
+    suspend fun deleteFriendship(
+        @Query("user_code") userCodeFilter: String,
+        @Query("friend_code") friendCodeFilter: String
     )
 }
 
