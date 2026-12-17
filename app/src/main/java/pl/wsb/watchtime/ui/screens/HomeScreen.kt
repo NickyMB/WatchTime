@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -287,7 +288,10 @@ fun HomeScreen(
                 Box(modifier = Modifier.padding(horizontal = 16.dp)) {
                     MediaProgressCard(
                         item = item,
-                        onClick = { onNavigateToMedia(item.media.id, item.media.mediaType) }
+                        onClick = { onNavigateToMedia(item.media.id, item.media.mediaType) },
+                        onMarkMovieWatched = if (item.media.mediaType == "movie" && item.progressFraction < 1.0f) {
+                            { viewModel.quickMarkMovieWatchedFromHome(item.media) }
+                        } else null
                     )
                 }
             }
@@ -376,7 +380,8 @@ fun FilterChipCustom(
 @Composable
 fun MediaProgressCard(
     item: MediaProgressItem,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onMarkMovieWatched: (() -> Unit)? = null
 ) {
     Card(
         modifier = Modifier
@@ -448,6 +453,32 @@ fun MediaProgressCard(
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(3.dp))
                                 .background(PurpleAccent)
+                        )
+                    }
+                }
+
+                if (onMarkMovieWatched != null) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        onClick = onMarkMovieWatched,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = PurpleAccent,
+                            contentColor = Color.Black
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = "Obejrzane",
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Obejrzane",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }

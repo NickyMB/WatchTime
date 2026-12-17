@@ -1916,6 +1916,31 @@ class WatchTimeViewModel(
         }
     }
 
+    /**
+     * Szybkie oznaczenie filmu jako obejrzanego bezpośrednio z listy „Moje Filmy -> W trakcie” na ekranie głównym.
+     */
+    fun quickMarkMovieWatchedFromHome(media: MediaEntity) {
+        if (media.mediaType != "movie") return
+        if (isUnreleasedDate(media.releaseDate)) {
+            _statusMessage.value = "Ten film ma premierę dopiero ${media.releaseDate} – jeszcze nie wyszedł."
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            watchDao.insertRecord(
+                WatchRecordEntity(
+                    mediaId = media.id,
+                    seasonNumber = 0,
+                    episodeNumber = 0,
+                    episodeTitle = media.title,
+                    watchedAt = System.currentTimeMillis(),
+                    durationMinutes = media.runtimeMinutes.coerceAtLeast(1)
+                )
+            )
+            _statusMessage.value = "Oznaczono film jako obejrzany: ${media.title} (+${media.runtimeMinutes} min)"
+            scheduleAutoSync()
+        }
+    }
+
     fun openEpisodeDetails(episode: TmdbEpisodeSummary) {
         val current = _selectedMediaState.value
         val media = current.mediaEntity ?: return
