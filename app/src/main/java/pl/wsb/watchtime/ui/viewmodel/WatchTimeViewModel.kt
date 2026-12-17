@@ -204,6 +204,10 @@ class WatchTimeViewModel(
     private val _viewerTasteProfile = MutableStateFlow(ViewerTasteProfile(isLoading = true))
     val viewerTasteProfile: StateFlow<ViewerTasteProfile> = _viewerTasteProfile.asStateFlow()
 
+    // Karty pominięte w widoku przesuwania (Tinder-style) w zakładce Szukaj
+    private val _dismissedDiscoveryIds = MutableStateFlow<Set<Long>>(emptySet())
+    val dismissedDiscoveryIds: StateFlow<Set<Long>> = _dismissedDiscoveryIds.asStateFlow()
+
     // Grupy nadchodzących odcinków (Kalendarz)
     private val _calendarGroups = MutableStateFlow<List<UpcomingGroup>>(emptyList())
     val calendarGroups: StateFlow<List<UpcomingGroup>> = _calendarGroups.asStateFlow()
@@ -696,6 +700,90 @@ class WatchTimeViewModel(
                 _viewerTasteProfile.value = recommendationEngine.buildTasteProfile()
             } catch (_: Exception) {
                 _viewerTasteProfile.update { it.copy(isLoading = false) }
+            }
+        }
+    }
+
+    fun dismissDiscoveryCard(mediaId: Long) {
+        _dismissedDiscoveryIds.update { it + mediaId }
+    }
+
+    fun resetDiscoveryDeck() {
+        _dismissedDiscoveryIds.value = emptySet()
+        loadRecommendations()
+    }
+
+    fun swipeRightAddToLibrary(item: TmdbSearchResult) {
+        _dismissedDiscoveryIds.update { it + item.id }
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val existing = mediaDao.getMediaByIdDirect(item.id)
+                if (existing != null) {
+                    if (!existing.inLibrary) {
+                        mediaDao.updateMedia(existing.copy(inLibrary = true))
+                    }
+                } else {
+                    val isMovie = item.effectiveMediaType == "movie"
+                    val entity = try {
+                        if (isMovie) {
+                            val d = tmdbApi.getMovieDetails(item.id)
+                            MediaEntity(
+                                id = d.id,
+                                title = d.title,
+                                mediaType = "movie",
+                                posterPath = d.posterPath ?: item.posterPath,
+                                backdropPath = d.backdropPath ?: item.backdropPath,
+                                overview = d.overview ?: item.overview.orEmpty(),
+                                releaseDate = d.releaseDate ?: item.effectiveDate,
+                                runtimeMinutes = d.runtime ?: 120,
+                                numberOfSeasons = 0,
+                                numberOfEpisodes = 0,
+                                genres = d.genres?.joinToString { it.name }.orEmpty(),
+                                voteAverage = d.voteAverage ?: (item.voteAverage ?: 0.0),
+                                inLibrary = true
+                            )
+                        } else {
+                            val d = tmdbApi.getTvDetails(item.id)
+                            MediaEntity(
+                                id = d.id,
+                                title = d.name,
+                                mediaType = "tv",
+                                posterPath = d.posterPath ?: item.posterPath,
+                                backdropPath = d.backdropPath ?: item.backdropPath,
+                                overview = d.overview ?: item.overview.orEmpty(),
+                                releaseDate = d.firstAirDate ?: item.effectiveDate,
+                                runtimeMinutes = d.episodeRunTime?.firstOrNull() ?: 45,
+                                numberOfSeasons = d.numberOfSeasons ?: 1,
+                                numberOfEpisodes = d.numberOfEpisodes ?: 10,
+                                genres = d.genres?.joinToString { it.name }.orEmpty(),
+                                voteAverage = d.voteAverage ?: (item.voteAverage ?: 0.0),
+                                inLibrary = true
+                            )
+                        }
+                    } catch (_: Exception) {
+                        MediaEntity(
+                            id = item.id,
+                            title = item.displayTitle,
+                            mediaType = item.effectiveMediaType,
+                            posterPath = item.posterPath,
+                            backdropPath = item.backdropPath,
+                            overview = item.overview.orEmpty(),
+                            releaseDate = item.effectiveDate,
+                            runtimeMinutes = if (isMovie) 120 else 45,
+                            numberOfSeasons = if (isMovie) 0 else 1,
+                            numberOfEpisodes = if (isMovie) 0 else 10,
+                            genres = "",
+                            voteAverage = item.voteAverage ?: 0.0,
+                            inLibrary = true
+                        )
+                    }
+                    mediaDao.insertMedia(entity)
+                }
+                _statusMessage.value = "Dodano do biblioteki: ${item.displayTitle}"
+                scheduleAutoSync()
+                loadCalendarUpcoming()
+            } catch (_: Exception) {
+                // ignoruj
             }
         }
     }
