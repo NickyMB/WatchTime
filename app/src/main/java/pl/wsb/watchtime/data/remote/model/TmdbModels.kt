@@ -181,3 +181,25 @@ data class TmdbCrewMember(
     val department: String? = null,
     @SerializedName("profile_path") val profilePath: String? = null
 )
+
+// Gdzie obejrzeć (Watch Providers – JustWatch / TMDB)
+data class TmdbWatchProvidersResponse(
+    val id: Long,
+    val results: Map<String, TmdbCountryWatchProviders> = emptyMap()
+)
+
+data class TmdbCountryWatchProviders(
+    val link: String? = null,
+    val flatrate: List<TmdbWatchProvider>? = null,
+    val free: List<TmdbWatchProvider>? = null,
+    val ads: List<TmdbWatchProvider>? = null,
+    val rent: List<TmdbWatchProvider>? = null,
+    val buy: List<TmdbWatchProvider>? = null
+)
+
+data class TmdbWatchProvider(
+    @SerializedName("provider_id") val providerId: Int,
+    @SerializedName("provider_name") val providerName: String,
+    @SerializedName("logo_path") val logoPath: String? = null,
+    @SerializedName("display_priority") val displayPriority: Int = 999
+)

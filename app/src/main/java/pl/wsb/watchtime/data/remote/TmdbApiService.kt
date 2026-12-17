@@ -134,4 +134,14 @@ interface TmdbApiService {
         @Query("language") language: String = "pl-PL",
         @Query("page") page: Int = 1
     ): TmdbSearchResponse
+
+    @GET("movie/{movie_id}/watch/providers")
+    suspend fun getMovieWatchProviders(
+        @Path("movie_id") movieId: Long
+    ): TmdbWatchProvidersResponse
+
+    @GET("tv/{tv_id}/watch/providers")
+    suspend fun getTvWatchProviders(
+        @Path("tv_id") tvId: Long
+    ): TmdbWatchProvidersResponse
 }

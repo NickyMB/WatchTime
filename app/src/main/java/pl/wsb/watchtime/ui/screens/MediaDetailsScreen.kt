@@ -1,5 +1,7 @@
 package pl.wsb.watchtime.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -11,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.PlaylistAddCheck
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -22,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,6 +41,8 @@ import pl.wsb.watchtime.ui.theme.PurpleAccent
 import pl.wsb.watchtime.ui.theme.PurpleDeep
 import pl.wsb.watchtime.ui.theme.PurplePrimary
 import pl.wsb.watchtime.ui.theme.SuccessGreen
+import pl.wsb.watchtime.ui.viewmodel.WatchProviderItem
+import pl.wsb.watchtime.ui.viewmodel.WatchProvidersInfo
 import pl.wsb.watchtime.ui.viewmodel.WatchTimeViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -214,6 +220,15 @@ fun MediaDetailsScreen(
                     lineHeight = 20.sp
                 )
             }
+        }
+
+        // GDZIE OBEJRZEĆ (Platformy streamingowe / strony VOD)
+        item(key = "watch_providers") {
+            WatchProvidersSection(
+                providersInfo = state.watchProviders,
+                isLoading = state.isProvidersLoading,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)
+            )
         }
 
         // AKCJE DLA FILMU
@@ -1207,6 +1222,215 @@ private fun CommunityCommentCard(
                         text = "Pomocny (${comment.likesCount})",
                         color = Color(0xFFD5D2DF),
                         fontSize = 12.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WatchProvidersSection(
+    providersInfo: WatchProvidersInfo?,
+    isLoading: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val openLink: (String) -> Unit = { url ->
+        runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            context.startActivity(intent)
+        }
+    }
+
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF1D1B26))
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.LiveTv,
+                        contentDescription = null,
+                        tint = PurpleAccent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = "Gdzie obejrzeć",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
+                    if (providersInfo != null && providersInfo.hasAny) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(PurplePrimary.copy(alpha = 0.25f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = providersInfo.regionCode,
+                                color = PurpleAccent,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                val link = providersInfo?.watchLink
+                if (!link.isNullOrBlank()) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { openLink(link) }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Strona",
+                            color = PurpleAccent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = "Otwórz link",
+                            tint = PurpleAccent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            when {
+                isLoading -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            color = PurpleAccent,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Sprawdzanie dostępności w serwisach streamingowych...",
+                            color = Color(0xFF9C98A8),
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+
+                providersInfo == null || !providersInfo.hasAny -> {
+                    Text(
+                        text = "Brak informacji o dostępności w serwisach streamingowych w tym regionie.",
+                        color = Color(0xFF9C98A8),
+                        fontSize = 13.sp
+                    )
+                }
+
+                else -> {
+                    val watchLink = providersInfo.watchLink
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (providersInfo.subscription.isNotEmpty()) {
+                            WatchProvidersGroupRow(
+                                label = "Abonament (Streaming)",
+                                providers = providersInfo.subscription,
+                                onProviderClick = { watchLink?.let(openLink) }
+                            )
+                        }
+                        if (providersInfo.free.isNotEmpty()) {
+                            WatchProvidersGroupRow(
+                                label = "Za darmo / z reklamami",
+                                providers = providersInfo.free,
+                                onProviderClick = { watchLink?.let(openLink) }
+                            )
+                        }
+                        if (providersInfo.rentOrBuy.isNotEmpty()) {
+                            WatchProvidersGroupRow(
+                                label = "Wypożyczenie lub zakup (VOD)",
+                                providers = providersInfo.rentOrBuy,
+                                onProviderClick = { watchLink?.let(openLink) }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Dane o dostępności: JustWatch / TMDB • Kliknij platformę, aby przejść do strony",
+                        color = Color(0xFF7D798C),
+                        fontSize = 10.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WatchProvidersGroupRow(
+    label: String,
+    providers: List<WatchProviderItem>,
+    onProviderClick: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = label,
+            color = Color(0xFFB5B2C2),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
+        )
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(providers, key = { "${label}_${it.id}" }) { provider ->
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF2B2738))
+                        .clickable { onProviderClick() }
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val logoUrl = TmdbClient.getImageUrl(provider.logoPath, "w92")
+                    if (logoUrl != null) {
+                        AsyncImage(
+                            model = logoUrl,
+                            contentDescription = provider.name,
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(RoundedCornerShape(6.dp)),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.PlayCircle,
+                            contentDescription = null,
+                            tint = PurpleAccent,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Text(
+                        text = provider.name,
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

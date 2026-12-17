@@ -42,6 +42,22 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
+data class WatchProviderItem(
+    val id: Int,
+    val name: String,
+    val logoPath: String?
+)
+
+data class WatchProvidersInfo(
+    val regionCode: String = "PL",
+    val watchLink: String? = null,
+    val subscription: List<WatchProviderItem> = emptyList(),
+    val free: List<WatchProviderItem> = emptyList(),
+    val rentOrBuy: List<WatchProviderItem> = emptyList()
+) {
+    val hasAny: Boolean get() = subscription.isNotEmpty() || free.isNotEmpty() || rentOrBuy.isNotEmpty()
+}
+
 data class SelectedMediaUiState(
     val mediaEntity: MediaEntity? = null,
     val isMovie: Boolean = false,
@@ -57,6 +73,8 @@ data class SelectedMediaUiState(
     val comments: List<CombinedComment> = emptyList(),
     val userAverageRating: Double? = null,
     val userRatingsCount: Int = 0,
+    val watchProviders: WatchProvidersInfo? = null,
+    val isProvidersLoading: Boolean = false,
     val isLoading: Boolean = false,
     val isSeasonLoading: Boolean = false,
     val error: String? = null
@@ -851,11 +869,89 @@ class WatchTimeViewModel(
                     comments = comments,
                     userAverageRating = avgRating,
                     userRatingsCount = localRatings.size,
+                    watchProviders = null,
+                    isProvidersLoading = true,
                     isLoading = false,
                     isSeasonLoading = false
                 )
+                loadWatchProvidersAsync(mediaId, isMovie)
             } catch (e: Exception) {
                 _selectedMediaState.update { it.copy(isLoading = false, error = e.localizedMessage) }
+            }
+        }
+    }
+
+    private fun loadWatchProvidersAsync(mediaId: Long, isMovie: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val response = if (isMovie) {
+                    tmdbApi.getMovieWatchProviders(mediaId)
+                } else {
+                    tmdbApi.getTvWatchProviders(mediaId)
+                }
+                val deviceCountry = Locale.getDefault().country.uppercase(Locale.US)
+                val preferredOrder = listOf(deviceCountry, "PL", "US")
+                    .filter { it.length == 2 }
+                    .distinct()
+
+                var pickedCode = "PL"
+                var pickedCountry: TmdbCountryWatchProviders? = null
+                for (code in preferredOrder) {
+                    val candidate = response.results[code]
+                    if (candidate != null && (
+                            !candidate.flatrate.isNullOrEmpty() ||
+                                !candidate.free.isNullOrEmpty() ||
+                                !candidate.ads.isNullOrEmpty() ||
+                                !candidate.rent.isNullOrEmpty() ||
+                                !candidate.buy.isNullOrEmpty()
+                            )
+                    ) {
+                        pickedCode = code
+                        pickedCountry = candidate
+                        break
+                    }
+                }
+                if (pickedCountry == null) {
+                    pickedCountry = response.results["PL"] ?: response.results["US"]
+                    pickedCode = if (response.results.containsKey("PL")) "PL" else "US"
+                }
+
+                val subscription = pickedCountry?.flatrate.orEmpty()
+                    .sortedBy { it.displayPriority }
+                    .distinctBy { it.providerId }
+                    .map { WatchProviderItem(it.providerId, it.providerName, it.logoPath) }
+
+                val free = (pickedCountry?.free.orEmpty() + pickedCountry?.ads.orEmpty())
+                    .sortedBy { it.displayPriority }
+                    .distinctBy { it.providerId }
+                    .filter { f -> subscription.none { it.id == f.providerId } }
+                    .map { WatchProviderItem(it.providerId, it.providerName, it.logoPath) }
+
+                val rentOrBuy = (pickedCountry?.rent.orEmpty() + pickedCountry?.buy.orEmpty())
+                    .sortedBy { it.displayPriority }
+                    .distinctBy { it.providerId }
+                    .filter { r -> subscription.none { it.id == r.providerId } && free.none { it.id == r.providerId } }
+                    .map { WatchProviderItem(it.providerId, it.providerName, it.logoPath) }
+
+                val info = WatchProvidersInfo(
+                    regionCode = pickedCode,
+                    watchLink = pickedCountry?.link,
+                    subscription = subscription,
+                    free = free,
+                    rentOrBuy = rentOrBuy
+                )
+
+                _selectedMediaState.update { current ->
+                    if (current.mediaEntity?.id == mediaId) {
+                        current.copy(watchProviders = info, isProvidersLoading = false)
+                    } else current
+                }
+            } catch (_: Exception) {
+                _selectedMediaState.update { current ->
+                    if (current.mediaEntity?.id == mediaId) {
+                        current.copy(watchProviders = WatchProvidersInfo(), isProvidersLoading = false)
+                    } else current
+                }
             }
         }
     }
