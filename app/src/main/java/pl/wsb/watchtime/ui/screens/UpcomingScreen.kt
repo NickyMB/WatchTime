@@ -294,7 +294,7 @@ fun UpcomingScreen(
                 ) { episode ->
                     EpisodeCalendarCard(
                         episode = episode,
-                        onClick = { onNavigateToMedia(episode.mediaId, "tv") }
+                        onClick = { onNavigateToMedia(episode.mediaId, episode.mediaType) }
                     )
                 }
             }

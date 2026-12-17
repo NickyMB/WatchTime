@@ -1037,12 +1037,14 @@ class WatchTimeViewModel(
                 }
 
                 // Gwarantowany bezpośredni fallback z TMDB Discover dla wybranego typu (Seriale / Filmy / Oba)
-                if (collectedFresh.count(::matchesType) < 6) {
+                if (collectedFresh.count(::matchesType) < 8 ||
+                    (preferredMediaType == null && (collectedFresh.count { it.effectiveMediaType == "tv" } < 5 || collectedFresh.count { it.effectiveMediaType == "movie" } < 5))
+                ) {
                     val directPage = (discoveryPage % 100) + 1
                     discoveryPage = directPage
                     if (preferredMediaType == null || preferredMediaType == "tv") {
                         try {
-                            val tvRes = tmdbApi.discoverTvByGenres(genreIds = null, withoutGenres = null, page = directPage).results
+                            val tvRes = tmdbApi.discoverTvByGenres(genreIds = null, withoutGenres = null, voteCountGte = 100, page = directPage).results
                             for (item in tvRes) {
                                 if (!item.posterPath.isNullOrBlank() && item.id !in excluded && existingIds.add(item.id)) {
                                     collectedFresh.add(item.copy(mediaType = "tv"))
@@ -1052,7 +1054,7 @@ class WatchTimeViewModel(
                     }
                     if (preferredMediaType == null || preferredMediaType == "movie") {
                         try {
-                            val movieRes = tmdbApi.discoverMoviesByGenres(genreIds = null, withoutGenres = null, page = directPage).results
+                            val movieRes = tmdbApi.discoverMoviesByGenres(genreIds = null, withoutGenres = null, voteCountGte = 100, page = directPage).results
                             for (item in movieRes) {
                                 if (!item.posterPath.isNullOrBlank() && item.id !in excluded && existingIds.add(item.id)) {
                                     collectedFresh.add(item.copy(mediaType = "movie"))
@@ -1062,9 +1064,20 @@ class WatchTimeViewModel(
                     }
                 }
 
-                if (collectedFresh.isNotEmpty()) {
+                // Przeplataj Seriale i Filmy 1:1 (Serial, Film, Serial, Film...) w nowo dociąganej paczce,
+                // aby w trybie „Oba” nigdy nie było długiej serii samych filmów ani samych seriali!
+                val tvBatch = collectedFresh.filter { it.effectiveMediaType == "tv" }
+                val movieBatch = collectedFresh.filter { it.effectiveMediaType == "movie" }
+                val interleavedFresh = mutableListOf<TmdbSearchResult>()
+                val maxLen = maxOf(tvBatch.size, movieBatch.size)
+                for (i in 0 until maxLen) {
+                    if (i < tvBatch.size) interleavedFresh.add(tvBatch[i])
+                    if (i < movieBatch.size) interleavedFresh.add(movieBatch[i])
+                }
+
+                if (interleavedFresh.isNotEmpty()) {
                     _recommendations.update { existing ->
-                        (existing + collectedFresh).distinctBy { it.id }
+                        (existing + interleavedFresh).distinctBy { it.id }
                     }
                 } else {
                     _statusMessage.value = "Sprawdź połączenie z internetem i spróbuj ponownie."
@@ -1198,7 +1211,34 @@ class WatchTimeViewModel(
             val collected = mutableListOf<Pair<String, UpcomingEpisodeCardItem>>()
 
             try {
-                val libraryTv = mediaDao.getLibraryMediaDirect().filter { it.mediaType == "tv" && !it.isPaused }
+                val libraryAll = mediaDao.getLibraryMediaDirect().filter { !it.isPaused }
+                val libraryTv = libraryAll.filter { it.mediaType == "tv" }
+                val libraryMovies = libraryAll.filter { it.mediaType == "movie" }
+
+                // Nadchodzące filmy z biblioteki (jeszcze przed premierą)
+                for (movie in libraryMovies) {
+                    val rel = movie.releaseDate.trim()
+                    if (rel.length >= 10) {
+                        val parsed = try { isoFormat.parse(rel.take(10)) } catch (_: Exception) { null }
+                        if (parsed != null && parsed.time >= todayMillis - TimeUnit.DAYS.toMillis(1)) {
+                            val dur = movie.runtimeMinutes.takeIf { it > 0 } ?: 120
+                            collected.add(
+                                rel.take(10) to UpcomingEpisodeCardItem(
+                                    mediaId = movie.id,
+                                    showTitle = movie.title,
+                                    episodeCodeAndTitle = "Film • Premiera kinowa / VOD",
+                                    timeBadge = "$dur min",
+                                    airTimeHint = "Premiera filmu • ${rel.take(10)}",
+                                    stillPath = movie.backdropPath ?: movie.posterPath,
+                                    posterPath = movie.posterPath,
+                                    airDateIso = rel.take(10),
+                                    mediaType = "movie"
+                                )
+                            )
+                        }
+                    }
+                }
+
                 for (show in libraryTv) {
                     try {
                         val tvDetails = tmdbApi.getTvDetails(show.id)

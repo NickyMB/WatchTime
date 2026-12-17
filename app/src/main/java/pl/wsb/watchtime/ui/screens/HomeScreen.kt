@@ -54,19 +54,32 @@ fun HomeScreen(
     val mediaItems by viewModel.mediaProgressList.collectAsState()
     val recommendations by viewModel.recommendations.collectAsState()
     val excludedRecIds by viewModel.excludedRecommendationIds.collectAsState()
+    val calendarGroups by viewModel.calendarGroups.collectAsState()
 
-    val filteredItems = remember(mediaItems, selectedTab, selectedFilter) {
+    val todayIso = remember {
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+    }
+    val upcomingMediaIds = remember(calendarGroups) {
+        calendarGroups.flatMap { it.episodes }.map { it.mediaId }.toSet()
+    }
+
+    val filteredItems = remember(mediaItems, selectedTab, selectedFilter, upcomingMediaIds, todayIso) {
         val typeFiltered = mediaItems.filter {
             if (selectedTab == 0) it.media.mediaType == "tv" else it.media.mediaType == "movie"
+        }
+        fun isUnreleased(item: MediaProgressItem): Boolean {
+            val d = item.media.releaseDate.trim()
+            return d.length >= 10 && d.take(10) > todayIso
         }
         when (selectedFilter) {
             1 -> typeFiltered.filter { !it.media.isPaused && it.progressFraction >= 1.0f }
             2 -> if (selectedTab == 0) {
-                typeFiltered.filter { !it.media.isPaused && it.progressFraction in 0.001f..0.999f }
+                typeFiltered.filter { !it.media.isPaused && !isUnreleased(it) && it.progressFraction in 0.001f..0.999f }
             } else {
-                typeFiltered.filter { !it.media.isPaused && it.progressFraction < 1.0f }
+                typeFiltered.filter { !it.media.isPaused && !isUnreleased(it) && it.progressFraction < 1.0f }
             }
             3 -> typeFiltered.filter { it.media.isPaused }
+            4 -> typeFiltered.filter { !it.media.isPaused && (isUnreleased(it) || it.media.id in upcomingMediaIds) }
             else -> typeFiltered.filter { !it.media.isPaused }
         }
     }
@@ -228,6 +241,13 @@ fun HomeScreen(
                         label = stringResource(R.string.filter_completed),
                         isSelected = selectedFilter == 1,
                         onClick = { selectedFilter = 1 }
+                    )
+                }
+                item {
+                    FilterChipCustom(
+                        label = "Nadchodzące",
+                        isSelected = selectedFilter == 4,
+                        onClick = { selectedFilter = 4 }
                     )
                 }
                 if (selectedTab == 0) {

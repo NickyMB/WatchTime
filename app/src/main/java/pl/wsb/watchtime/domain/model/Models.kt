@@ -84,7 +84,8 @@ data class UpcomingEpisodeCardItem(
     val airTimeHint: String = "",
     val stillPath: String? = null,
     val posterPath: String? = null,
-    val airDateIso: String = ""
+    val airDateIso: String = "",
+    val mediaType: String = "tv"
 )
 
 data class MonthlyWatchBar(
