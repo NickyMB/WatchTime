@@ -24,6 +24,7 @@ import pl.wsb.watchtime.data.remote.SupabaseUserProfileDto
 import pl.wsb.watchtime.data.remote.TmdbApiService
 import pl.wsb.watchtime.data.remote.TmdbClient
 import pl.wsb.watchtime.data.remote.model.*
+import pl.wsb.watchtime.data.sync.FacebookUserProfile
 import pl.wsb.watchtime.data.sync.GoogleSyncManager
 import pl.wsb.watchtime.data.sync.GoogleUserProfile
 import pl.wsb.watchtime.data.sync.SyncState
@@ -292,6 +293,7 @@ class WatchTimeViewModel(
 
     // Synchronizacja i ustawienia
     val googleUser: StateFlow<GoogleUserProfile?> = syncManager.currentUser
+    val facebookUser: StateFlow<FacebookUserProfile?> = syncManager.facebookUser
     val syncState: StateFlow<SyncState> = syncManager.syncState
     val autoSyncEnabled: StateFlow<Boolean> = syncManager.autoSyncEnabled
     val systemCalendarEnabled: StateFlow<Boolean> = syncManager.systemCalendarEnabled
@@ -1953,5 +1955,50 @@ class WatchTimeViewModel(
                 onFailure = { it.localizedMessage ?: "Błąd synchronizacji." }
             )
         }
+    }
+
+    fun onGoogleAccountPicked(accountEmail: String) {
+        val cleaned = accountEmail.trim()
+        if (cleaned.isBlank()) return
+        val derivedNick = syncManager.deriveNicknameFromGoogleEmail(cleaned)
+        syncManager.onSignInSuccess(
+            email = cleaned,
+            displayName = derivedNick
+        )
+        _statusMessage.value = "Połączono konto Google ($derivedNick). Synchronizowanie..."
+        triggerGoogleSync()
+    }
+
+    fun disconnectGoogleAccount() {
+        syncManager.signOut()
+        _statusMessage.value = "Odłączono konto Google."
+    }
+
+    fun connectFacebookAccount(customName: String? = null) {
+        val name = customName?.trim()?.takeIf { it.isNotBlank() } ?: syncManager.userNickname.value
+        syncManager.connectFacebook(name)
+        _statusMessage.value = "Połączono profil Facebook ($name)."
+    }
+
+    fun syncWithFacebook(context: Context) {
+        syncManager.markFacebookSynced()
+        val inviteText = buildFacebookInviteMessage()
+        val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_TEXT, inviteText)
+        }
+        val chooser = android.content.Intent.createChooser(
+            shareIntent,
+            "Synchronizuj profil przez Facebooka / Messengera"
+        ).apply {
+            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(chooser) }
+        _statusMessage.value = "Zsynchronizowano profil Facebook (${syncManager.userNickname.value})."
+    }
+
+    fun disconnectFacebookAccount() {
+        syncManager.disconnectFacebook()
+        _statusMessage.value = "Odłączono Facebooka."
     }
 }

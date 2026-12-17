@@ -1,6 +1,8 @@
 package pl.wsb.watchtime.ui.screens
 
 import android.Manifest
+import android.accounts.AccountManager
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -15,15 +17,18 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -61,8 +66,26 @@ fun SettingsScreen(
     val syncState by viewModel.syncState.collectAsState()
     val lastSyncTime by viewModel.lastSyncTime.collectAsState()
     val updateState by viewModel.updateState.collectAsState()
+    val googleUser by viewModel.googleUser.collectAsState()
+    val facebookUser by viewModel.facebookUser.collectAsState()
+    val userNickname by viewModel.userNickname.collectAsState()
+    val friendsList by viewModel.friendsList.collectAsState()
+
+    var fbFriendTokenInput by remember { mutableStateOf("") }
 
     val dateFormatter = remember { SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()) }
+
+    // Systemowy wybór konta Google na telefonie (zero ręcznych kluczy API!)
+    val googleAccountPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val accountName = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
+            if (!accountName.isNullOrBlank()) {
+                viewModel.onGoogleAccountPicked(accountName)
+            }
+        }
+    }
 
     // SAF: Zapis kopii zapasowej (Google Drive / OneDrive / Telefon)
     val createBackupLauncher = rememberLauncherForActivityResult(
@@ -112,6 +135,322 @@ fun SettingsScreen(
                 fontWeight = FontWeight.Bold,
                 fontSize = 30.sp
             )
+        }
+
+        // Karta 0A: Konto Google i Twój nick (automatycznie z nazwy konta Google + synchronizacja)
+        item(key = "google_account_card") {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF22202B))
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AccountCircle,
+                                contentDescription = null,
+                                tint = PurpleAccent,
+                                modifier = Modifier.size(26.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "Konto Google i Twój nick",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (googleUser != null) SuccessGreen.copy(alpha = 0.18f)
+                                    else Color(0xFF332E42)
+                                )
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = if (googleUser != null) "Połączono" else "Niepołączono",
+                                color = if (googleUser != null) SuccessGreen else Color(0xFFB5B2C2),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Text(
+                        text = "Twój nick: $userNickname",
+                        color = PurpleAccent,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                    if (googleUser != null) {
+                        Text(
+                            text = "Konto Google: ${googleUser?.email}",
+                            color = Color(0xFFB5B2C2),
+                            fontSize = 13.sp
+                        )
+                    } else {
+                        Text(
+                            text = "Wybierz konto Google z telefonu, aby ustawić swój nick z konta Google i włączyć synchronizację kopii zapasowej.",
+                            color = Color(0xFFB5B2C2),
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                val intent = AccountManager.newChooseAccountIntent(
+                                    null,
+                                    null,
+                                    arrayOf("com.google"),
+                                    null,
+                                    null,
+                                    null,
+                                    null
+                                )
+                                googleAccountPickerLauncher.launch(intent)
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = PurpleAccent)
+                        ) {
+                            Text(
+                                text = if (googleUser != null) "Zmień konto" else "Połącz z Google",
+                                color = Color.Black,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                        }
+
+                        if (googleUser != null) {
+                            OutlinedButton(
+                                onClick = { viewModel.triggerGoogleSync() },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, PurpleAccent.copy(alpha = 0.6f))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Sync,
+                                    contentDescription = null,
+                                    tint = PurpleAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Synchronizuj",
+                                    color = PurpleAccent,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp
+                                )
+                            }
+                        }
+                    }
+
+                    if (googleUser != null) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        TextButton(
+                            onClick = { viewModel.disconnectGoogleAccount() },
+                            modifier = Modifier.align(Alignment.End)
+                        ) {
+                            Text("Odłącz konto Google", color = Color(0xFF9C98A8), fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Karta 0B: Synchronizacja z Facebookiem (lokalnie, zero przechowywania znajomych na serwerze)
+        item(key = "facebook_sync_card") {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF22202B))
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Group,
+                                contentDescription = null,
+                                tint = Color(0xFF4C8BF5),
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "Synchronizacja z Facebookiem",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (facebookUser != null) Color(0xFF1E3A5F)
+                                    else Color(0xFF332E42)
+                                )
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = if (facebookUser != null) "Połączono" else "Niepołączono",
+                                color = if (facebookUser != null) Color(0xFF7AB3FF) else Color(0xFFB5B2C2),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    if (facebookUser != null) {
+                        Text(
+                            text = "Profil: ${facebookUser?.displayName} • Zsynchronizowani znajomi: ${friendsList.size}",
+                            color = Color(0xFFD5D2DF),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        val fbLast = facebookUser?.lastSyncTime ?: 0L
+                        if (fbLast > 0L) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Ostatnia synchronizacja: ${dateFormatter.format(Date(fbLast))}",
+                                color = Color(0xFF9C98A8),
+                                fontSize = 12.sp
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Button(
+                            onClick = { viewModel.syncWithFacebook(context) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1877F2))
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Synchronizuj (wyślij przez FB / Messenger)",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = fbFriendTokenInput,
+                                onValueChange = { fbFriendTokenInput = it },
+                                modifier = Modifier.weight(1f),
+                                placeholder = {
+                                    Text(
+                                        "Wklej kod WT1:... od znajomego",
+                                        color = Color(0xFF8B8796),
+                                        fontSize = 12.sp
+                                    )
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = Color(0xFF4C8BF5),
+                                    unfocusedBorderColor = Color(0xFF383446),
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White
+                                )
+                            )
+                            Button(
+                                onClick = {
+                                    if (fbFriendTokenInput.isNotBlank()) {
+                                        viewModel.addFriendFromInviteText(fbFriendTokenInput)
+                                        fbFriendTokenInput = ""
+                                    }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = PurpleAccent)
+                            ) {
+                                Text("Dodaj", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(4.dp))
+                        TextButton(
+                            onClick = { viewModel.disconnectFacebookAccount() },
+                            modifier = Modifier.align(Alignment.End)
+                        ) {
+                            Text("Odłącz Facebooka", color = Color(0xFF9C98A8), fontSize = 12.sp)
+                        }
+                    } else {
+                        Text(
+                            text = "Połącz Facebooka, aby udostępniać znajomym swój profil WatchTime (z nickiem $userNickname) i porównywać obejrzane seriale lokalnie na telefonie.",
+                            color = Color(0xFFB5B2C2),
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Button(
+                            onClick = { viewModel.connectFacebookAccount() },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1877F2))
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Group,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Połącz z Facebookiem",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         // Karta 1: Automatyczna synchronizacja (zero kluczy API!)

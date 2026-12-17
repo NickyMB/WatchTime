@@ -29,6 +29,12 @@ data class GoogleUserProfile(
     val idToken: String?
 )
 
+data class FacebookUserProfile(
+    val displayName: String,
+    val connectedAt: Long,
+    val lastSyncTime: Long
+)
+
 data class SyncPayload(
     val version: Int = 2,
     val lastSyncTime: Long,
@@ -60,6 +66,9 @@ class GoogleSyncManager(
     private val _currentUser = MutableStateFlow<GoogleUserProfile?>(loadSavedUser())
     val currentUser: StateFlow<GoogleUserProfile?> = _currentUser.asStateFlow()
 
+    private val _facebookUser = MutableStateFlow<FacebookUserProfile?>(loadSavedFacebookUser())
+    val facebookUser: StateFlow<FacebookUserProfile?> = _facebookUser.asStateFlow()
+
     private val _syncState = MutableStateFlow<SyncState>(
         prefs.getLong("last_sync_timestamp", 0L).let { ts ->
             if (ts > 0L) SyncState.Success("Zsynchronizowano automatycznie", ts) else SyncState.Idle
@@ -76,8 +85,35 @@ class GoogleSyncManager(
     private val _lastSyncTime = MutableStateFlow(prefs.getLong("last_sync_timestamp", 0L))
     val lastSyncTime: StateFlow<Long> = _lastSyncTime.asStateFlow()
 
-    private val _userNickname = MutableStateFlow(prefs.getString("public_nickname", "Widz WatchTime") ?: "Widz WatchTime")
+    private val _userNickname = MutableStateFlow(loadInitialNickname())
     val userNickname: StateFlow<String> = _userNickname.asStateFlow()
+
+    private fun loadInitialNickname(): String {
+        val savedNick = prefs.getString("public_nickname", null)
+        if (!savedNick.isNullOrBlank() && savedNick != "Widz WatchTime") {
+            return savedNick
+        }
+        val googleName = prefs.getString("google_name", null)
+        if (!googleName.isNullOrBlank()) return googleName
+        val googleEmail = prefs.getString("google_email", null)
+        if (!googleEmail.isNullOrBlank()) return deriveNicknameFromGoogleEmail(googleEmail)
+        return "Widz WatchTime"
+    }
+
+    fun deriveNicknameFromGoogleEmail(email: String): String {
+        val localPart = email.substringBefore("@").trim()
+        if (localPart.isBlank()) return "Widz WatchTime"
+        val words = localPart
+            .split(".", "_", "-")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .map { word ->
+                word.replaceFirstChar { ch ->
+                    if (ch.isLowerCase()) ch.titlecase() else ch.toString()
+                }
+            }
+        return words.joinToString(" ").ifBlank { localPart }
+    }
 
     private val _friendCode = MutableStateFlow(loadOrGenerateFriendCode())
     val friendCode: StateFlow<String> = _friendCode.asStateFlow()
@@ -166,13 +202,68 @@ class GoogleSyncManager(
     }
 
     fun onSignInSuccess(email: String, displayName: String, photoUrl: String? = null, idToken: String? = null) {
-        val profile = GoogleUserProfile(email, displayName, photoUrl, idToken)
+        val resolvedName = displayName.trim().ifBlank { deriveNicknameFromGoogleEmail(email) }
+        val profile = GoogleUserProfile(email, resolvedName, photoUrl, idToken)
         _currentUser.value = profile
+        // Automatycznie ustaw nick użytkownika na bazie nazwy konta Google
+        _userNickname.value = resolvedName
         prefs.edit()
             .putString("google_email", email)
-            .putString("google_name", displayName)
+            .putString("google_name", resolvedName)
             .putString("google_photo", photoUrl)
+            .putString("public_nickname", resolvedName)
             .apply()
+    }
+
+    fun connectFacebook(displayName: String) {
+        val cleaned = displayName.trim().ifBlank { _userNickname.value }
+        val now = System.currentTimeMillis()
+        val fb = FacebookUserProfile(
+            displayName = cleaned,
+            connectedAt = now,
+            lastSyncTime = now
+        )
+        _facebookUser.value = fb
+        prefs.edit()
+            .putString("fb_name", cleaned)
+            .putLong("fb_connected_at", now)
+            .putLong("fb_last_sync", now)
+            .apply()
+    }
+
+    fun markFacebookSynced() {
+        val current = _facebookUser.value ?: FacebookUserProfile(
+            displayName = _userNickname.value,
+            connectedAt = System.currentTimeMillis(),
+            lastSyncTime = System.currentTimeMillis()
+        )
+        val now = System.currentTimeMillis()
+        val updated = current.copy(
+            displayName = _userNickname.value,
+            lastSyncTime = now
+        )
+        _facebookUser.value = updated
+        prefs.edit()
+            .putString("fb_name", updated.displayName)
+            .putLong("fb_connected_at", updated.connectedAt)
+            .putLong("fb_last_sync", now)
+            .apply()
+    }
+
+    fun disconnectFacebook() {
+        _facebookUser.value = null
+        prefs.edit()
+            .remove("fb_name")
+            .remove("fb_connected_at")
+            .remove("fb_last_sync")
+            .apply()
+    }
+
+    private fun loadSavedFacebookUser(): FacebookUserProfile? {
+        val name = prefs.getString("fb_name", null) ?: return null
+        val connectedAt = prefs.getLong("fb_connected_at", 0L)
+        val lastSync = prefs.getLong("fb_last_sync", connectedAt)
+        return FacebookUserProfile(name, connectedAt, lastSync)
     }
 
     fun simulateSignIn() {
