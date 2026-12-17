@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,16 +48,9 @@ import pl.wsb.watchtime.ui.viewmodel.WatchTimeViewModel
 fun StatsScreen(
     viewModel: WatchTimeViewModel,
     onNavigateToMedia: (Long, String) -> Unit = { _, _ -> },
-    scrollToTopTick: Int = 0
+    listState: LazyListState = rememberLazyListState()
 ) {
     val context = LocalContext.current
-    val listState = rememberLazyListState()
-
-    LaunchedEffect(scrollToTopTick) {
-        if (scrollToTopTick > 0) {
-            listState.animateScrollToItem(0)
-        }
-    }
     val stats by viewModel.watchStats.collectAsState()
     val monthlyBars by viewModel.monthlyWatchBars.collectAsState()
     val recentActivities by viewModel.recentActivityList.collectAsState()

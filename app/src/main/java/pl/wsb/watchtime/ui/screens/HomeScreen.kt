@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -14,6 +15,7 @@ import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,19 +37,12 @@ import pl.wsb.watchtime.ui.viewmodel.WatchTimeViewModel
 @Composable
 fun HomeScreen(
     viewModel: WatchTimeViewModel,
-    scrollToTopTick: Int = 0,
+    listState: LazyListState = rememberLazyListState(),
     onNavigateToMedia: (Long, String) -> Unit
 ) {
-    val listState = rememberLazyListState()
-    LaunchedEffect(scrollToTopTick) {
-        if (scrollToTopTick > 0) {
-            listState.animateScrollToItem(0)
-        }
-    }
-
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Moje Seriale, 1 = Moje Filmy
-    var selectedFilter by remember { mutableIntStateOf(2) } // Domyślnie: 2 = W trakcie (dalej oglądane seriale)
-    var isGridView by remember { mutableStateOf(false) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Moje Seriale, 1 = Moje Filmy
+    var selectedFilter by rememberSaveable { mutableIntStateOf(2) } // Domyślnie: 2 = W trakcie (dalej oglądane seriale)
+    var isGridView by rememberSaveable { mutableStateOf(false) }
 
     val mediaItems by viewModel.mediaProgressList.collectAsState()
     val recommendations by viewModel.recommendations.collectAsState()
