@@ -32,6 +32,7 @@ import pl.wsb.watchtime.ui.theme.DarkBackground
 import pl.wsb.watchtime.ui.theme.PurpleAccent
 import pl.wsb.watchtime.ui.viewmodel.WatchTimeViewModel
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StatsScreen(
     viewModel: WatchTimeViewModel
@@ -42,10 +43,14 @@ fun StatsScreen(
     val recentActivities by viewModel.recentActivityList.collectAsState()
 
     val totalMin = stats.totalMinutes
-    val days = totalMin / (24 * 60)
-    val remAfterDays = totalMin % (24 * 60)
-    val hours = remAfterDays / 60
-    val mins = remAfterDays % 60
+    val years = totalMin / WatchStats.MINUTES_PER_YEAR
+    val afterYears = totalMin % WatchStats.MINUTES_PER_YEAR
+    val months = afterYears / WatchStats.MINUTES_PER_MONTH
+    val afterMonths = afterYears % WatchStats.MINUTES_PER_MONTH
+    val days = afterMonths / WatchStats.MINUTES_PER_DAY
+    val afterDays = afterMonths % WatchStats.MINUTES_PER_DAY
+    val hours = afterDays / WatchStats.MINUTES_PER_HOUR
+    val mins = afterDays % WatchStats.MINUTES_PER_HOUR
 
     val moviesCount = stats.watchedMoviesCount
     val episodesCount = stats.watchedEpisodesCount
@@ -113,49 +118,41 @@ fun StatsScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(modifier = Modifier.height(14.dp))
-                    Row(
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.Center
+                    val yearLabel = when {
+                        years == 1 -> "rok"
+                        years % 10 in 2..4 && years % 100 !in 12..14 -> "lata"
+                        else -> "lat"
+                    }
+                    val timeUnits = buildList {
+                        if (years > 0) add(years to yearLabel)
+                        if (years > 0 || months > 0) add(months to "mies.")
+                        if (years > 0 || months > 0 || days > 0) add(days to "dni")
+                        add(hours to "godz")
+                        add(mins to "min")
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = "$days",
-                            fontSize = 40.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        Text(
-                            text = "dni  ",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color(0xFFD9C9FF),
-                            modifier = Modifier.padding(bottom = 6.dp)
-                        )
-                        Text(
-                            text = "$hours",
-                            fontSize = 40.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        Text(
-                            text = "godz  ",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color(0xFFD9C9FF),
-                            modifier = Modifier.padding(bottom = 6.dp)
-                        )
-                        Text(
-                            text = "$mins",
-                            fontSize = 40.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        Text(
-                            text = "min",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color(0xFFD9C9FF),
-                            modifier = Modifier.padding(bottom = 6.dp)
-                        )
+                        timeUnits.forEach { (value, unit) ->
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                Text(
+                                    text = "$value",
+                                    fontSize = if (timeUnits.size > 3) 32.sp else 40.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text(
+                                    text = unit,
+                                    fontSize = if (timeUnits.size > 3) 15.sp else 18.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color(0xFFD9C9FF),
+                                    modifier = Modifier.padding(bottom = 5.dp)
+                                )
+                            }
+                        }
                     }
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(

@@ -21,6 +21,14 @@ class WatchTimeCalculationTest {
     }
 
     @Test
+    fun `test formatting for years months days hours and minutes`() {
+        // 1 rok (525600) + 2 mies. (86400) + 5 dni (7200) + 3 godz. (180) + 15 min = 619395 min
+        val totalMinutes = 525600 + 86400 + 7200 + 180 + 15
+        val formatted = WatchStats.formatMinutes(totalMinutes)
+        assertEquals("1 rok 2 mies. 5 dni 3 godz. 15 min", formatted)
+    }
+
+    @Test
     fun `test formatting for zero minutes`() {
         val formatted = WatchStats.formatMinutes(0)
         assertEquals("0 min", formatted)

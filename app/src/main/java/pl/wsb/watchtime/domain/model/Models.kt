@@ -17,14 +17,34 @@ data class WatchStats(
         get() = totalMinutes / (24f * 60f)
 
     companion object {
+        const val MINUTES_PER_HOUR = 60
+        const val MINUTES_PER_DAY = 24 * 60
+        const val MINUTES_PER_MONTH = 30 * MINUTES_PER_DAY
+        const val MINUTES_PER_YEAR = 365 * MINUTES_PER_DAY
+
         fun formatMinutes(totalMin: Int): String {
             if (totalMin <= 0) return "0 min"
-            val days = totalMin / (24 * 60)
-            val remainingAfterDays = totalMin % (24 * 60)
-            val hours = remainingAfterDays / 60
-            val minutes = remainingAfterDays % 60
+            val years = totalMin / MINUTES_PER_YEAR
+            val afterYears = totalMin % MINUTES_PER_YEAR
+            val months = afterYears / MINUTES_PER_MONTH
+            val afterMonths = afterYears % MINUTES_PER_MONTH
+            val days = afterMonths / MINUTES_PER_DAY
+            val afterDays = afterMonths % MINUTES_PER_DAY
+            val hours = afterDays / MINUTES_PER_HOUR
+            val minutes = afterDays % MINUTES_PER_HOUR
 
             val parts = mutableListOf<String>()
+            if (years > 0) {
+                val yLabel = when {
+                    years == 1 -> "rok"
+                    years % 10 in 2..4 && years % 100 !in 12..14 -> "lata"
+                    else -> "lat"
+                }
+                parts.add("$years $yLabel")
+            }
+            if (months > 0) {
+                parts.add("$months mies.")
+            }
             if (days > 0) {
                 parts.add("$days dni")
             }
