@@ -219,7 +219,10 @@ fun MediaDetailsScreen(
         // AKCJE DLA FILMU
         if (state.isMovie) {
             item {
-                Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Button(
                         onClick = { viewModel.toggleMovieWatched() },
                         modifier = Modifier.fillMaxWidth(),
@@ -234,11 +237,36 @@ fun MediaDetailsScreen(
                             tint = Color.Black
                         )
                         Spacer(modifier = Modifier.width(8.dp))
+                        val movieLabel = when {
+                            state.movieWatchCount > 1 -> "Film obejrzany (${state.movieWatchCount}×)"
+                            state.isMovieWatched -> "Film obejrzany (+${media.runtimeMinutes} min)"
+                            else -> "Oznacz jako obejrzany (${media.runtimeMinutes} min)"
+                        }
                         Text(
-                            text = if (state.isMovieWatched) "Film obejrzany (+${media.runtimeMinutes} min)" else "Oznacz jako obejrzany (${media.runtimeMinutes} min)",
+                            text = movieLabel,
                             color = Color.Black,
                             fontWeight = FontWeight.Bold
                         )
+                    }
+
+                    if (state.isMovieWatched) {
+                        OutlinedButton(
+                            onClick = { viewModel.rewatchMovie() },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = PurpleAccent)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Replay,
+                                contentDescription = null,
+                                tint = PurpleAccent
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Obejrzyj film jeszcze raz (+${media.runtimeMinutes} min)",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
@@ -293,11 +321,41 @@ fun MediaDetailsScreen(
                             tint = Color.Black
                         )
                         Spacer(modifier = Modifier.width(8.dp))
+                        val seasonBtnText = when {
+                            state.isSeasonFullyWatched && state.seasonRewatchCount > 1 ->
+                                "Sezon ${state.selectedSeasonNumber} obejrzany (${state.seasonRewatchCount}×)!"
+                            state.isSeasonFullyWatched ->
+                                "Cały Sezon ${state.selectedSeasonNumber} obejrzany!"
+                            else ->
+                                "Zaznacz cały Sezon ${state.selectedSeasonNumber} jako obejrzany"
+                        }
                         Text(
-                            text = if (state.isSeasonFullyWatched) "Cały Sezon ${state.selectedSeasonNumber} obejrzany!" else "Zaznacz cały Sezon ${state.selectedSeasonNumber} jako obejrzany",
+                            text = seasonBtnText,
                             color = Color.Black,
                             fontWeight = FontWeight.Bold
                         )
+                    }
+
+                    if (state.isSeasonFullyWatched) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = { viewModel.rewatchCurrentSeason() },
+                            enabled = !state.isSeasonLoading,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = PurpleAccent)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Replay,
+                                contentDescription = null,
+                                tint = PurpleAccent
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Obejrzyj Sezon ${state.selectedSeasonNumber} jeszcze raz",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))

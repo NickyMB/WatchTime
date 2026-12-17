@@ -17,7 +17,7 @@ import androidx.room.PrimaryKey
     ],
     indices = [
         Index(value = ["mediaId"]),
-        Index(value = ["mediaId", "seasonNumber", "episodeNumber"], unique = true)
+        Index(value = ["mediaId", "seasonNumber", "episodeNumber"])
     ]
 )
 data class WatchRecordEntity(

@@ -44,7 +44,9 @@ data class SelectedMediaUiState(
     val seasonEpisodes: List<TmdbEpisodeSummary> = emptyList(),
     val watchedEpisodeNumbers: Set<Int> = emptySet(),
     val isSeasonFullyWatched: Boolean = false,
+    val seasonRewatchCount: Int = 0,
     val isMovieWatched: Boolean = false,
+    val movieWatchCount: Int = 0,
     val comments: List<CombinedComment> = emptyList(),
     val userAverageRating: Double? = null,
     val userRatingsCount: Int = 0,
@@ -117,7 +119,9 @@ class WatchTimeViewModel(
                     null to "Następny do obejrzenia: S1E1"
                 }
             } else {
-                if (watchedCount > 0) "Obejrzano (${media.runtimeMinutes} min)" to null
+                val times = mediaRecords.count { it.seasonNumber == 0 && it.episodeNumber == 0 }
+                if (times > 1) "Obejrzano ${times}× (${media.runtimeMinutes} min)" to null
+                else if (times == 1) "Obejrzano (${media.runtimeMinutes} min)" to null
                 else null to "Do obejrzenia (${media.runtimeMinutes} min)"
             }
 
@@ -583,9 +587,14 @@ class WatchTimeViewModel(
                 }
 
                 val comments = fetchCombinedComments(mediaId, isMovie)
-                val localRatings = comments.filter { it.isLocalUser && it.rating != null }.mapNotNull { it.rating }
+                val localRatings = comments.filter { !it.isFromTmdb && it.rating != null }.mapNotNull { it.rating }
                 val avgRating = if (localRatings.isNotEmpty()) localRatings.average() else null
-                val isMovieWatched = records.any { it.seasonNumber == 0 && it.episodeNumber == 0 }
+                val movieWatchCount = records.count { it.seasonNumber == 0 && it.episodeNumber == 0 }
+                val isMovieWatched = movieWatchCount > 0
+                val seasonRewatchCount = computeSeasonRewatchCount(
+                    records.filter { it.seasonNumber == targetSeason },
+                    episodes
+                )
 
                 _selectedMediaState.value = SelectedMediaUiState(
                     mediaEntity = local,
@@ -594,7 +603,9 @@ class WatchTimeViewModel(
                     seasonEpisodes = episodes,
                     watchedEpisodeNumbers = watchedEpisodes,
                     isSeasonFullyWatched = isSeasonFullyWatched,
+                    seasonRewatchCount = seasonRewatchCount,
                     isMovieWatched = isMovieWatched,
+                    movieWatchCount = movieWatchCount,
                     comments = comments,
                     userAverageRating = avgRating,
                     userRatingsCount = localRatings.size,
@@ -658,6 +669,7 @@ class WatchTimeViewModel(
             val records = watchDao.getAllRecordsDirect().filter { it.mediaId == media.id && it.seasonNumber == seasonNumber }
             val watchedEpisodes = records.map { it.episodeNumber }.toSet()
             val isFullyWatched = episodes.isNotEmpty() && watchedEpisodes.containsAll(episodes.map { it.episodeNumber })
+            val seasonRewatchCount = computeSeasonRewatchCount(records, episodes)
 
             _selectedMediaState.update {
                 it.copy(
@@ -665,10 +677,20 @@ class WatchTimeViewModel(
                     seasonEpisodes = episodes,
                     watchedEpisodeNumbers = watchedEpisodes,
                     isSeasonFullyWatched = isFullyWatched,
+                    seasonRewatchCount = seasonRewatchCount,
                     isSeasonLoading = false
                 )
             }
         }
+    }
+
+    private fun computeSeasonRewatchCount(
+        seasonRecords: List<WatchRecordEntity>,
+        episodes: List<TmdbEpisodeSummary>
+    ): Int {
+        if (episodes.isEmpty() || seasonRecords.isEmpty()) return 0
+        val countsByEp = seasonRecords.groupingBy { it.episodeNumber }.eachCount()
+        return episodes.minOfOrNull { ep -> countsByEp[ep.episodeNumber] ?: 0 } ?: 0
     }
 
     fun toggleEpisode(episode: TmdbEpisodeSummary) {
@@ -757,12 +779,14 @@ class WatchTimeViewModel(
             val updatedRecords = watchDao.getAllRecordsDirect().filter { it.mediaId == media.id && it.seasonNumber == season }
             val updatedWatched = updatedRecords.map { it.episodeNumber }.toSet()
             val updatedMedia = if (watched && !media.inLibrary) media.copy(inLibrary = true) else media
+            val rewatchCount = computeSeasonRewatchCount(updatedRecords, current.seasonEpisodes)
 
             _selectedMediaState.update {
                 it.copy(
                     mediaEntity = updatedMedia,
                     watchedEpisodeNumbers = updatedWatched,
-                    isSeasonFullyWatched = watched
+                    isSeasonFullyWatched = watched,
+                    seasonRewatchCount = rewatchCount
                 )
             }
             scheduleAutoSync()
@@ -773,6 +797,43 @@ class WatchTimeViewModel(
                 _statusMessage.value = "Sezon $season obejrzany! Przeniesiono na Sezon $nextSeason."
                 selectSeason(nextSeason)
             }
+        }
+    }
+
+    /**
+     * Dodaje ponowne obejrzenie (rewatch) całego bieżącego sezonu — bez kasowania poprzednich seansów.
+     */
+    fun rewatchCurrentSeason() {
+        val current = _selectedMediaState.value
+        val media = current.mediaEntity ?: return
+        if (current.isMovie) return
+        val season = current.selectedSeasonNumber
+
+        viewModelScope.launch(Dispatchers.IO) {
+            if (!media.inLibrary) {
+                mediaDao.setInLibrary(media.id, true)
+            }
+            markSeasonWatchedUseCase.markSeasonAsWatched(
+                mediaId = media.id,
+                seasonNumber = season,
+                fallbackEpisodeCount = current.seasonEpisodes.size.coerceAtLeast(10),
+                fallbackDurationMinutes = media.runtimeMinutes
+            )
+
+            val updatedRecords = watchDao.getAllRecordsDirect().filter { it.mediaId == media.id && it.seasonNumber == season }
+            val updatedWatched = updatedRecords.map { it.episodeNumber }.toSet()
+            val rewatchCount = computeSeasonRewatchCount(updatedRecords, current.seasonEpisodes)
+
+            _selectedMediaState.update {
+                it.copy(
+                    mediaEntity = if (!media.inLibrary) media.copy(inLibrary = true) else media,
+                    watchedEpisodeNumbers = updatedWatched,
+                    isSeasonFullyWatched = true,
+                    seasonRewatchCount = rewatchCount
+                )
+            }
+            _statusMessage.value = "Dodano ponowne obejrzenie Sezonu $season (${rewatchCount}×)!"
+            scheduleAutoSync()
         }
     }
 
@@ -801,12 +862,53 @@ class WatchTimeViewModel(
                 )
             }
 
+            val updatedCount = watchDao.getAllRecordsDirect()
+                .count { it.mediaId == media.id && it.seasonNumber == 0 && it.episodeNumber == 0 }
+
             _selectedMediaState.update {
                 it.copy(
                     mediaEntity = if (!currentlyWatched && !media.inLibrary) media.copy(inLibrary = true) else media,
-                    isMovieWatched = !currentlyWatched
+                    isMovieWatched = updatedCount > 0,
+                    movieWatchCount = updatedCount
                 )
             }
+            scheduleAutoSync()
+        }
+    }
+
+    /**
+     * Dodaje kolejne obejrzenie (rewatch) filmu — dolicza pełny czas trwania do statystyk.
+     */
+    fun rewatchMovie() {
+        val current = _selectedMediaState.value
+        val media = current.mediaEntity ?: return
+        if (!current.isMovie) return
+
+        viewModelScope.launch(Dispatchers.IO) {
+            if (!media.inLibrary) {
+                mediaDao.setInLibrary(media.id, true)
+            }
+            watchDao.insertRecord(
+                WatchRecordEntity(
+                    mediaId = media.id,
+                    seasonNumber = 0,
+                    episodeNumber = 0,
+                    episodeTitle = media.title,
+                    watchedAt = System.currentTimeMillis(),
+                    durationMinutes = media.runtimeMinutes
+                )
+            )
+            val updatedCount = watchDao.getAllRecordsDirect()
+                .count { it.mediaId == media.id && it.seasonNumber == 0 && it.episodeNumber == 0 }
+
+            _selectedMediaState.update {
+                it.copy(
+                    mediaEntity = if (!media.inLibrary) media.copy(inLibrary = true) else media,
+                    isMovieWatched = true,
+                    movieWatchCount = updatedCount
+                )
+            }
+            _statusMessage.value = "Dodano kolejne obejrzenie filmu (${updatedCount}×, +${media.runtimeMinutes} min)!"
             scheduleAutoSync()
         }
     }

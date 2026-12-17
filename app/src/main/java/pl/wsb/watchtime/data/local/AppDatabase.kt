@@ -15,7 +15,7 @@ import pl.wsb.watchtime.data.local.entity.WatchRecordEntity
 
 @Database(
     entities = [MediaEntity::class, WatchRecordEntity::class, CommentEntity::class],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -71,6 +71,17 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Zamiana indeksu unikalnego na zwykły, aby umożliwić ponowne obejrzenie (rewatch) filmów i sezonów
+                db.execSQL("DROP INDEX IF EXISTS index_watch_records_mediaId_seasonNumber_episodeNumber")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_watch_records_mediaId_seasonNumber_episodeNumber " +
+                        "ON watch_records (mediaId, seasonNumber, episodeNumber)"
+                )
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -82,7 +93,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_2_3,
                         MIGRATION_3_4,
                         MIGRATION_4_5,
-                        MIGRATION_5_6
+                        MIGRATION_5_6,
+                        MIGRATION_6_7
                     )
                     .build()
                 INSTANCE = instance
