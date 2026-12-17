@@ -16,10 +16,13 @@ import pl.wsb.watchtime.data.local.AppDatabase
 import pl.wsb.watchtime.data.local.entity.CommentEntity
 import pl.wsb.watchtime.data.local.entity.MediaEntity
 import pl.wsb.watchtime.data.local.entity.WatchRecordEntity
+import pl.wsb.watchtime.data.remote.SupabaseClient
+import pl.wsb.watchtime.data.remote.SupabaseCloudBackupDto
 import pl.wsb.watchtime.domain.model.FriendProfileItem
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
@@ -521,6 +524,24 @@ class GoogleSyncManager(
             backupFile.writeText(jsonPayload, Charsets.UTF_8)
             runCatching { BackupManager(context).dataChanged() }
 
+            // Zapis w chmurze dla połączonego konta Google (tylko własne seriale/filmy/postęp – zero danych znajomych!)
+            val googleEmail = _currentUser.value?.email
+            var cloudUploaded = false
+            if (!googleEmail.isNullOrBlank() &&
+                (payload.mediaItems.isNotEmpty() || payload.watchRecords.isNotEmpty())
+            ) {
+                runCatching {
+                    val hash = hashGoogleEmail(googleEmail)
+                    SupabaseClient.apiService?.upsertCloudBackup(
+                        SupabaseCloudBackupDto(
+                            accountHash = hash,
+                            payloadJson = jsonPayload
+                        )
+                    )
+                    cloudUploaded = true
+                }
+            }
+
             prefs.edit()
                 .putString("last_cloud_backup_json", jsonPayload)
                 .putLong("last_sync_timestamp", payload.lastSyncTime)
@@ -534,12 +555,79 @@ class GoogleSyncManager(
                 database.commentDao().markAsSynced(comment.id)
             }
 
-            val successMsg = "Zsynchronizowano automatycznie (${payload.mediaItems.count { it.inLibrary }} tytułów, ${payload.watchRecords.size} seansów)"
+            val cloudLabel = if (cloudUploaded) "w chmurze Google" else "automatycznie"
+            val successMsg = "Zsynchronizowano $cloudLabel (${payload.mediaItems.count { it.inLibrary }} tytułów, ${payload.watchRecords.size} seansów)"
             _syncState.value = SyncState.Success(successMsg, payload.lastSyncTime)
             Result.success(successMsg)
         } catch (e: Exception) {
             val err = "Błąd synchronizacji: ${e.localizedMessage ?: "Nieznany błąd"}"
             _syncState.value = SyncState.Error(err)
+            Result.failure(e)
+        }
+    }
+
+    private fun hashGoogleEmail(email: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(email.trim().lowercase().toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * Pobiera i scala kopię zapasową powiązaną z kontem Google z chmury (po reinstalacji lub zmianie telefonu).
+     * Zwraca liczbę przywróconych tytułów (0 jeśli konto nie ma jeszcze zapisanej kopii).
+     */
+    suspend fun restoreFromGoogleCloud(email: String): Result<Int> = withContext(Dispatchers.IO) {
+        try {
+            val api = SupabaseClient.apiService
+                ?: return@withContext Result.success(0)
+            val hash = hashGoogleEmail(email)
+            val rows = api.getCloudBackup("eq.$hash")
+            val payloadJson = rows.firstOrNull()?.payloadJson
+                ?: return@withContext Result.success(0)
+
+            val payload = gson.fromJson(payloadJson, SyncPayload::class.java)
+                ?: return@withContext Result.success(0)
+
+            // Bezpieczne scalanie (nie usuwa istniejących lokalnych danych!)
+            for (item in payload.mediaItems) {
+                val existing = database.mediaDao().getMediaByIdDirect(item.id)
+                if (existing == null) {
+                    database.mediaDao().insertMedia(item)
+                } else if (item.inLibrary && !existing.inLibrary) {
+                    database.mediaDao().updateMedia(existing.copy(inLibrary = true))
+                }
+            }
+
+            val existingRecords = database.watchRecordDao().getAllRecordsDirect()
+            val existingKeys = existingRecords.map {
+                "${it.mediaId}|${it.seasonNumber}|${it.episodeNumber}|${it.watchedAt}"
+            }.toHashSet()
+            val newRecords = payload.watchRecords.filter { rec ->
+                "${rec.mediaId}|${rec.seasonNumber}|${rec.episodeNumber}|${rec.watchedAt}" !in existingKeys
+            }.map { it.copy(id = 0) }
+            if (newRecords.isNotEmpty()) {
+                database.watchRecordDao().insertRecords(newRecords)
+            }
+
+            val existingComments = database.commentDao().getAllCommentsDirect()
+            val existingCommentKeys = existingComments.map {
+                "${it.mediaId}|${it.author}|${it.content}"
+            }.toHashSet()
+            for (comment in payload.comments) {
+                val key = "${comment.mediaId}|${comment.author}|${comment.content}"
+                if (key !in existingCommentKeys) {
+                    database.commentDao().insertComment(comment.copy(id = 0))
+                }
+            }
+
+            prefs.edit()
+                .putString("last_cloud_backup_json", payloadJson)
+                .putLong("last_sync_timestamp", payload.lastSyncTime)
+                .apply()
+            _lastSyncTime.value = payload.lastSyncTime
+
+            Result.success(payload.mediaItems.count { it.inLibrary })
+        } catch (e: Exception) {
             Result.failure(e)
         }
     }

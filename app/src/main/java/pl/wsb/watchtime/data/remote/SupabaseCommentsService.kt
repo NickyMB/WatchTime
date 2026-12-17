@@ -64,6 +64,12 @@ data class SupabaseFriendshipDto(
     @SerializedName("friend_code") val friendCode: String
 )
 
+data class SupabaseCloudBackupDto(
+    @SerializedName("account_hash") val accountHash: String,
+    @SerializedName("payload_json") val payloadJson: String,
+    @SerializedName("updated_at") val updatedAt: String? = null
+)
+
 interface SupabaseCommentsApi {
 
     @GET("rest/v1/comments")
@@ -118,6 +124,17 @@ interface SupabaseCommentsApi {
         @Query("user_code") userCodeFilter: String,
         @Query("friend_code") friendCodeFilter: String
     )
+
+    @Headers("Prefer: resolution=merge-duplicates,return=representation")
+    @POST("rest/v1/user_cloud_backups")
+    suspend fun upsertCloudBackup(
+        @Body backup: SupabaseCloudBackupDto
+    ): List<SupabaseCloudBackupDto>
+
+    @GET("rest/v1/user_cloud_backups")
+    suspend fun getCloudBackup(
+        @Query("account_hash") accountHashFilter: String
+    ): List<SupabaseCloudBackupDto>
 }
 
 object SupabaseClient {

@@ -9,6 +9,8 @@ import pl.wsb.watchtime.data.remote.model.TmdbSearchResult
 import pl.wsb.watchtime.data.remote.model.TmdbTvCreditsResponse
 import pl.wsb.watchtime.domain.model.PieSliceItem
 import pl.wsb.watchtime.domain.model.ViewerTasteProfile
+import pl.wsb.watchtime.domain.model.YearWatchedMediaItem
+import java.util.Calendar
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 
@@ -179,32 +181,73 @@ class RecommendationEngineUseCase(
     }
 
     /**
-     * Buduje profil widza na podstawie obejrzanych seriali i filmów:
-     * rozkład tematyk (gatunków), najczęstszych aktorów, wykonawców/twórców oraz sugerowany wiek oglądającego.
+     * Buduje profil widza na podstawie obejrzanych seriali i filmów (dla wszystkich lat lub wybranego roku):
+     * rozkład tematyk (gatunków), najczęstszych aktorów, wykonawców/twórców, wydawców, listę tytułów w okresie oraz sugerowany wiek.
      */
-    suspend fun buildTasteProfile(): ViewerTasteProfile {
+    suspend fun buildTasteProfile(selectedYear: Int? = null): ViewerTasteProfile {
         return try {
-            val watchedRecords = watchRecordDao.getAllRecordsDirect()
-            if (watchedRecords.isEmpty()) {
+            val allRecords = watchRecordDao.getAllRecordsDirect()
+            if (allRecords.isEmpty()) {
                 return ViewerTasteProfile()
             }
 
-            val watchCountByMedia = watchedRecords.groupingBy { it.mediaId }.eachCount()
-            val watchedMediaList = watchCountByMedia.entries
-                .sortedByDescending { it.value }
-                .mapNotNull { (id, count) ->
-                    mediaDao.getMediaByIdDirect(id)?.let { it to count }
+            val cal = Calendar.getInstance()
+            val availableYears = allRecords
+                .map { rec ->
+                    cal.timeInMillis = rec.watchedAt
+                    cal.get(Calendar.YEAR)
+                }
+                .distinct()
+                .sortedDescending()
+
+            val effectiveYear = selectedYear?.takeIf { it in availableYears }
+            val watchedRecords = if (effectiveYear != null) {
+                allRecords.filter { rec ->
+                    cal.timeInMillis = rec.watchedAt
+                    cal.get(Calendar.YEAR) == effectiveYear
+                }
+            } else {
+                allRecords
+            }
+
+            if (watchedRecords.isEmpty()) {
+                return ViewerTasteProfile(
+                    availableYears = availableYears,
+                    selectedYear = effectiveYear
+                )
+            }
+
+            val recordsByMedia = watchedRecords.groupBy { it.mediaId }
+            val watchedMediaList = recordsByMedia.entries
+                .sortedByDescending { (_, recs) -> recs.sumOf { it.durationMinutes } }
+                .mapNotNull { (id, recs) ->
+                    mediaDao.getMediaByIdDirect(id)?.let { Triple(it, recs.size, recs.sumOf { r -> r.durationMinutes }) }
                 }
 
             if (watchedMediaList.isEmpty()) {
-                return ViewerTasteProfile()
+                return ViewerTasteProfile(
+                    availableYears = availableYears,
+                    selectedYear = effectiveYear
+                )
+            }
+
+            // Lista oglądanych seriali i filmów w wybranym roku / okresie
+            val watchedTitlesInPeriod = watchedMediaList.map { (media, count, minutes) ->
+                YearWatchedMediaItem(
+                    id = media.id,
+                    title = media.title,
+                    mediaType = media.mediaType,
+                    posterPath = media.posterPath,
+                    watchCount = count,
+                    totalMinutes = minutes
+                )
             }
 
             // 1. Tematyki (gatunki) ważone liczbą obejrzeń (z łagodnym limitem, by 1 bardzo długi serial nie zdominował 100%)
             val genreWeights = mutableMapOf<String, Int>()
             val releaseYears = mutableListOf<Pair<Int, Int>>() // (rok, waga)
 
-            for ((media, count) in watchedMediaList) {
+            for ((media, count, _) in watchedMediaList) {
                 val weight = (1 + (count / 4).coerceAtMost(5))
                 val genres = media.genres
                     .split(",", "/", "&")
@@ -224,7 +267,7 @@ class RecommendationEngineUseCase(
             val creatorMap = mutableMapOf<Long, WatchedPersonStats>()
             val publisherWeights = mutableMapOf<String, Int>()
 
-            for ((media, count) in watchedMediaList.take(10)) {
+            for ((media, count, _) in watchedMediaList.take(10)) {
                 val weight = (1 + (count / 6).coerceAtMost(3))
                 val publishers = getPublishersCached(media.id, media.mediaType)
                 for (pub in publishers) {
@@ -289,6 +332,9 @@ class RecommendationEngineUseCase(
                 actorSlices = actorSlices,
                 creatorSlices = creatorSlices,
                 publisherSlices = publisherSlices,
+                availableYears = availableYears,
+                selectedYear = effectiveYear,
+                watchedTitlesInPeriod = watchedTitlesInPeriod,
                 estimatedAge = estimatedAge,
                 ageRangeLabel = ageRangeLabel,
                 ageExplanation = ageExplanation,

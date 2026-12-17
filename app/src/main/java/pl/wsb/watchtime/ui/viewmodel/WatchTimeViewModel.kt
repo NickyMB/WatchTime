@@ -220,7 +220,8 @@ class WatchTimeViewModel(
 
     private var discoveryPage = 1
 
-    // Profil widza (wykres kołowy: tematyki, aktorzy, wykonawcy + sugerowany wiek oglądającego)
+    // Profil widza (wykres kołowy: tematyki, aktorzy, wykonawcy, wydawcy + filtr po latach + sugerowany wiek)
+    private val _selectedProfileYear = MutableStateFlow<Int?>(null)
     private val _viewerTasteProfile = MutableStateFlow(ViewerTasteProfile(isLoading = true))
     val viewerTasteProfile: StateFlow<ViewerTasteProfile> = _viewerTasteProfile.asStateFlow()
 
@@ -1062,13 +1063,20 @@ class WatchTimeViewModel(
         }
     }
 
+    fun selectProfileYear(year: Int?) {
+        _selectedProfileYear.value = year
+        loadViewerTasteProfile()
+    }
+
     fun loadViewerTasteProfile() {
         viewModelScope.launch(Dispatchers.IO) {
             if (!_viewerTasteProfile.value.hasAnyData) {
                 _viewerTasteProfile.update { it.copy(isLoading = true) }
             }
             try {
-                _viewerTasteProfile.value = recommendationEngine.buildTasteProfile()
+                _viewerTasteProfile.value = recommendationEngine.buildTasteProfile(
+                    selectedYear = _selectedProfileYear.value
+                )
             } catch (_: Exception) {
                 _viewerTasteProfile.update { it.copy(isLoading = false) }
             }
@@ -2378,8 +2386,21 @@ class WatchTimeViewModel(
             email = cleaned,
             displayName = derivedNick
         )
-        _statusMessage.value = "Połączono konto Google ($derivedNick). Synchronizowanie..."
-        triggerGoogleSync()
+        viewModelScope.launch(Dispatchers.IO) {
+            // Najpierw spróbuj pobrać i scalić kopię seriali/filmów z chmury Google!
+            val restoreRes = syncManager.restoreFromGoogleCloud(cleaned)
+            val restoredCount = restoreRes.getOrDefault(0)
+            if (restoredCount > 0) {
+                refreshLibraryMetadataFromTmdb()
+                loadCalendarUpcoming()
+                loadRecommendations()
+                _statusMessage.value = "Połączono z Google ($derivedNick) i wczytano $restoredCount tytułów z chmury!"
+            } else {
+                _statusMessage.value = "Połączono z Google ($derivedNick). Zapisywanie kopii w chmurze..."
+            }
+            // Następnie zapisz scalony stan z powrotem w chmurze
+            syncManager.performSync()
+        }
     }
 
     fun disconnectGoogleAccount() {

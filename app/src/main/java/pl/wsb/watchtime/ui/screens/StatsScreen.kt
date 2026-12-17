@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -426,12 +427,14 @@ fun StatsScreen(
             ViewerAgeEstimateCard(profile = tasteProfile)
         }
 
-        // Karta: Wykres kołowy – Tematyki, Aktorzy i Wykonawcy
+        // Karta: Wykres kołowy – Tematyki, Aktorzy, Wykonawcy i Wydawcy z filtrem po latach
         item(key = "taste_pie_chart_card") {
             TastePieChartCard(
                 profile = tasteProfile,
                 selectedTab = selectedPieTab,
-                onSelectTab = { selectedPieTab = it }
+                onSelectTab = { selectedPieTab = it },
+                onSelectYear = { viewModel.selectProfileYear(it) },
+                onOpenMedia = onNavigateToMedia
             )
         }
 
@@ -1011,7 +1014,9 @@ private fun ViewerAgeEstimateCard(profile: ViewerTasteProfile) {
 private fun TastePieChartCard(
     profile: ViewerTasteProfile,
     selectedTab: Int,
-    onSelectTab: (Int) -> Unit
+    onSelectTab: (Int) -> Unit,
+    onSelectYear: (Int?) -> Unit,
+    onOpenMedia: (Long, String) -> Unit
 ) {
     val tabs = listOf("Tematyki", "Aktorzy", "Wykonawcy", "Wydawcy")
     val slices: List<PieSliceItem> = when (selectedTab) {
@@ -1043,6 +1048,49 @@ private fun TastePieChartCard(
                     fontWeight = FontWeight.Bold,
                     color = Color.White
                 )
+            }
+
+            // Filtr po latach (Wszystkie lata / 2026 / 2025 / ...)
+            if (profile.availableYears.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    item(key = "year_all") {
+                        val active = profile.selectedYear == null
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) PurpleAccent else Color(0xFF2D2A38))
+                                .clickable { onSelectYear(null) }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = "Wszystkie lata",
+                                color = if (active) Color.Black else Color(0xFFD5D2DF),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    items(profile.availableYears, key = { "year_$it" }) { year ->
+                        val active = profile.selectedYear == year
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) PurpleAccent else Color(0xFF2D2A38))
+                                .clickable { onSelectYear(year) }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = year.toString(),
+                                color = if (active) Color.Black else Color(0xFFD5D2DF),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -1186,6 +1234,68 @@ private fun TastePieChartCard(
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold
                                     )
+                                }
+                            }
+                        }
+                    }
+
+                    // Lista seriali i filmów oglądanych w wybranym roku / okresie
+                    if (profile.watchedTitlesInPeriod.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        HorizontalDivider(color = Color(0xFF2E2A3B), thickness = 1.dp)
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = if (profile.selectedYear != null) {
+                                "Oglądane w ${profile.selectedYear} roku (${profile.watchedTitlesInPeriod.size})"
+                            } else {
+                                "Oglądane produkcje (${profile.watchedTitlesInPeriod.size})"
+                            },
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            profile.watchedTitlesInPeriod.take(10).forEach { titleItem ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(0xFF1A1822))
+                                        .clickable { onOpenMedia(titleItem.id, titleItem.mediaType) }
+                                        .padding(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    AsyncImage(
+                                        model = TmdbClient.getImageUrl(titleItem.posterPath, "w154"),
+                                        contentDescription = titleItem.title,
+                                        modifier = Modifier
+                                            .size(width = 36.dp, height = 52.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(Color(0xFF2C2938)),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = titleItem.title,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        val countText = if (titleItem.mediaType == "tv") {
+                                            "${titleItem.watchCount} odc."
+                                        } else {
+                                            "${titleItem.watchCount}× film"
+                                        }
+                                        Text(
+                                            text = "$countText • ${WatchStats.formatMinutes(titleItem.totalMinutes)}",
+                                            color = PurpleAccent,
+                                            fontSize = 11.sp
+                                        )
+                                    }
                                 }
                             }
                         }
