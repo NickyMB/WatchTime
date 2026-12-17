@@ -41,7 +41,7 @@ data class ExcludedRecommendationItem(
     val title: String,
     val mediaType: String = "tv",
     val posterPath: String? = null,
-    val genreIds: List<Int> = emptyList()
+    val genreIds: List<Int>? = emptyList()
 )
 
 data class SyncPayload(
@@ -152,10 +152,10 @@ class GoogleSyncManager(
                 emptyMap()
             }
         }
-        // Zbuduj na podstawie już zapisanych wykluczeń, jeśli mają genreIds
+        // Zbuduj na podstawie już zapisanych wykluczeń, jeśli mają genreIds (bezpieczne dla starszego JSON-a z Gson)
         val counts = mutableMapOf<Int, Int>()
         for (item in _excludedRecommendations.value) {
-            for (gid in item.genreIds) {
+            for (gid in item.genreIds.orEmpty()) {
                 counts[gid] = (counts[gid] ?: 0) + 1
             }
         }
@@ -196,11 +196,13 @@ class GoogleSyncManager(
 
     fun excludeFromRecommendations(item: ExcludedRecommendationItem) {
         val alreadyExists = _excludedRecommendations.value.any { it.id == item.id }
-        val updated = listOf(item) + _excludedRecommendations.value.filterNot { it.id == item.id }
+        val normalizedItem = item.copy(genreIds = item.genreIds.orEmpty())
+        val updated = listOf(normalizedItem) + _excludedRecommendations.value.filterNot { it.id == item.id }
         persistExcluded(updated)
-        if (!alreadyExists && item.genreIds.isNotEmpty()) {
+        val gIds = normalizedItem.genreIds.orEmpty()
+        if (!alreadyExists && gIds.isNotEmpty()) {
             val nextCounts = _dislikedGenreCounts.value.toMutableMap()
-            for (gid in item.genreIds.distinct()) {
+            for (gid in gIds.distinct()) {
                 nextCounts[gid] = (nextCounts[gid] ?: 0) + 1
             }
             persistDislikedGenres(nextCounts)
@@ -215,9 +217,10 @@ class GoogleSyncManager(
         val removed = _excludedRecommendations.value.firstOrNull { it.id == mediaId }
         val updated = _excludedRecommendations.value.filterNot { it.id == mediaId }
         persistExcluded(updated)
-        if (removed != null && removed.genreIds.isNotEmpty()) {
+        val gIds = removed?.genreIds.orEmpty()
+        if (gIds.isNotEmpty()) {
             val nextCounts = _dislikedGenreCounts.value.toMutableMap()
-            for (gid in removed.genreIds.distinct()) {
+            for (gid in gIds.distinct()) {
                 val cur = nextCounts[gid] ?: 0
                 if (cur > 1) nextCounts[gid] = cur - 1 else nextCounts.remove(gid)
             }
