@@ -79,6 +79,7 @@ class WatchTimeViewModel(
 
     private var autoSyncJob: Job? = null
     private var searchJob: Job? = null
+    private val searchCache = java.util.concurrent.ConcurrentHashMap<String, List<TmdbSearchResult>>()
 
     // Statystyki czasu oglądania
     val watchStats: StateFlow<WatchStats> = calculateWatchTimeUseCase.execute()
@@ -571,13 +572,12 @@ class WatchTimeViewModel(
             _selectedStudio.value = null
             if (trimmed.length >= 2) {
                 searchJob = viewModelScope.launch(Dispatchers.IO) {
-                    delay(280)
+                    delay(100)
                     _isSearching.value = true
                     try {
                         val companies = tmdbApi.searchCompanies(trimmed).results.take(10)
                         _studioSuggestions.value = companies
                         if (companies.isNotEmpty()) {
-                            // Automatycznie pokaż produkcje najlepszego dopasowania studia
                             val top = companies.first()
                             _selectedStudio.value = top
                             val movies = try {
@@ -612,14 +612,22 @@ class WatchTimeViewModel(
         }
 
         if (trimmed.length >= 2) {
+            val cacheKey = trimmed.lowercase()
+            searchCache[cacheKey]?.let { cached ->
+                _searchResults.value = cached
+                _isSearching.value = false
+                return
+            }
             searchJob = viewModelScope.launch(Dispatchers.IO) {
-                delay(280)
+                delay(100)
                 _isSearching.value = true
                 try {
                     val response = tmdbApi.searchMulti(trimmed)
-                    _searchResults.value = response.results.filter {
+                    val filtered = response.results.filter {
                         it.mediaType == "movie" || it.mediaType == "tv"
                     }
+                    searchCache[cacheKey] = filtered
+                    _searchResults.value = filtered
                 } catch (_: Exception) {
                     _searchResults.value = emptyList()
                 } finally {

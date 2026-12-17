@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Business
@@ -14,6 +15,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,8 +44,16 @@ import pl.wsb.watchtime.ui.viewmodel.WatchTimeViewModel
 @Composable
 fun SearchScreen(
     viewModel: WatchTimeViewModel,
+    scrollToTopTick: Int = 0,
     onNavigateToMedia: (Long, String) -> Unit
 ) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(scrollToTopTick) {
+        if (scrollToTopTick > 0) {
+            listState.animateScrollToItem(0)
+        }
+    }
+
     val searchQuery by viewModel.searchQuery.collectAsState()
     // Lokalny synchroniczny stan pola tekstowego zapobiega przeskakiwaniu kursora w lewo podczas szybkiego pisania
     var localQuery by rememberSaveable { mutableStateOf(searchQuery) }
@@ -70,6 +80,7 @@ fun SearchScreen(
     }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .background(DarkBackground)
@@ -209,19 +220,19 @@ fun SearchScreen(
             }
         }
 
-        // Wyniki wyszukiwania / ładowanie / popularne
+        // Pasek postępu podczas szybkiego podpowiadania (bez ukrywania aktualnych wyników)
         if (isSearching) {
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 24.dp),
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    CircularProgressIndicator(color = PurpleAccent, strokeWidth = 3.dp)
-                }
+            item(key = "search_loading_bar") {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().height(3.dp),
+                    color = PurpleAccent,
+                    trackColor = Color(0xFF2B2836)
+                )
             }
-        } else if (searchResults.isNotEmpty()) {
+        }
+
+        // Wyniki wyszukiwania / popularne
+        if (searchResults.isNotEmpty()) {
             val headerTitle = when (searchMode) {
                 1 -> selectedGenre?.let { "Kategoria: ${it.name}" }
                 2 -> selectedStudio?.let { "Studio: ${it.name}" }

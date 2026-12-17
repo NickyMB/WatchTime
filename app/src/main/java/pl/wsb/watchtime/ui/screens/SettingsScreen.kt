@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -50,9 +51,17 @@ import java.util.Locale
 
 @Composable
 fun SettingsScreen(
-    viewModel: WatchTimeViewModel
+    viewModel: WatchTimeViewModel,
+    scrollToTopTick: Int = 0
 ) {
     val context = LocalContext.current
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(scrollToTopTick) {
+        if (scrollToTopTick > 0) {
+            listState.animateScrollToItem(0)
+        }
+    }
     val autoSyncEnabled by viewModel.autoSyncEnabled.collectAsState()
     val systemCalendarEnabled by viewModel.systemCalendarEnabled.collectAsState()
     val syncState by viewModel.syncState.collectAsState()
@@ -93,6 +102,7 @@ fun SettingsScreen(
     }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .background(DarkBackground)

@@ -42,6 +42,9 @@ fun WatchTimeNavGraph(
     val updateState by viewModel.updateState.collectAsState()
     val showUpdateDialog by viewModel.showUpdateDialog.collectAsState()
 
+    // Licznik kliknięć aktywnej zakładki – przewija daną zakładkę na samą górę
+    val scrollToTopTicks = remember { mutableStateMapOf<String, Int>() }
+
     LaunchedEffect(statusMessage) {
         statusMessage?.let { msg ->
             snackbarHostState.showSnackbar(
@@ -185,12 +188,16 @@ fun WatchTimeNavGraph(
                                 unselectedTextColor = Color(0xFF9C98A8)
                             ),
                             onClick = {
-                                navController.navigate(screen.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
+                                if (selected) {
+                                    scrollToTopTicks[screen.route] = (scrollToTopTicks[screen.route] ?: 0) + 1
+                                } else {
+                                    navController.navigate(screen.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) {
+                                            saveState = true
+                                        }
+                                        launchSingleTop = true
+                                        restoreState = true
                                     }
-                                    launchSingleTop = true
-                                    restoreState = true
                                 }
                             }
                         )
@@ -207,6 +214,7 @@ fun WatchTimeNavGraph(
             composable(Screen.Home.route) {
                 HomeScreen(
                     viewModel = viewModel,
+                    scrollToTopTick = scrollToTopTicks[Screen.Home.route] ?: 0,
                     onNavigateToMedia = { id, type ->
                         navController.navigate("media_details/$id/$type")
                     }
@@ -215,6 +223,7 @@ fun WatchTimeNavGraph(
             composable(Screen.Search.route) {
                 SearchScreen(
                     viewModel = viewModel,
+                    scrollToTopTick = scrollToTopTicks[Screen.Search.route] ?: 0,
                     onNavigateToMedia = { id, type ->
                         navController.navigate("media_details/$id/$type")
                     }
@@ -223,6 +232,7 @@ fun WatchTimeNavGraph(
             composable(Screen.Upcoming.route) {
                 UpcomingScreen(
                     viewModel = viewModel,
+                    scrollToTopTick = scrollToTopTicks[Screen.Upcoming.route] ?: 0,
                     onNavigateToMedia = { id, type ->
                         navController.navigate("media_details/$id/$type")
                     }
@@ -231,6 +241,7 @@ fun WatchTimeNavGraph(
             composable(Screen.Stats.route) {
                 StatsScreen(
                     viewModel = viewModel,
+                    scrollToTopTick = scrollToTopTicks[Screen.Stats.route] ?: 0,
                     onNavigateToMedia = { id, type ->
                         navController.navigate("media_details/$id/$type")
                     }
@@ -238,7 +249,8 @@ fun WatchTimeNavGraph(
             }
             composable(Screen.Settings.route) {
                 SettingsScreen(
-                    viewModel = viewModel
+                    viewModel = viewModel,
+                    scrollToTopTick = scrollToTopTicks[Screen.Settings.route] ?: 0
                 )
             }
             composable(

@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
@@ -45,11 +46,19 @@ private data class CalendarDayCell(
 @Composable
 fun UpcomingScreen(
     viewModel: WatchTimeViewModel,
-    onNavigateToMedia: (Long, String) -> Unit
+    onNavigateToMedia: (Long, String) -> Unit,
+    scrollToTopTick: Int = 0
 ) {
     val groups by viewModel.calendarGroups.collectAsState()
     var weekOffsetDays by remember { mutableIntStateOf(0) }
     var selectedDayIndex by remember { mutableIntStateOf(3) } // 3 = Dzisiaj
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(scrollToTopTick) {
+        if (scrollToTopTick > 0) {
+            listState.animateScrollToItem(0)
+        }
+    }
 
     val episodeDatesSet = remember(groups) {
         groups.map { it.dateIso }.filter { it.isNotBlank() }.toSet()
@@ -228,6 +237,7 @@ fun UpcomingScreen(
 
         // Lista nadchodzących premier
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp),
