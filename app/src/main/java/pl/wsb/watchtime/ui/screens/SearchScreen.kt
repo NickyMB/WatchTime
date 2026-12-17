@@ -16,7 +16,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +45,8 @@ fun SearchScreen(
     onNavigateToMedia: (Long, String) -> Unit
 ) {
     val searchQuery by viewModel.searchQuery.collectAsState()
+    // Lokalny synchroniczny stan pola tekstowego zapobiega przeskakiwaniu kursora w lewo podczas szybkiego pisania
+    var localQuery by rememberSaveable { mutableStateOf(searchQuery) }
     val searchMode by viewModel.searchMode.collectAsState() // 0 = Tytuł, 1 = Kategoria, 2 = Studio
     val searchResults by viewModel.searchResults.collectAsState()
     val isSearching by viewModel.isSearching.collectAsState()
@@ -108,10 +113,13 @@ fun SearchScreen(
 
         // Pasek wyszukiwania (dla trybu Tytuł i Studio)
         if (searchMode == 0 || searchMode == 2) {
-            item {
+            item(key = "search_input_field") {
                 OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { viewModel.onSearchQueryChanged(it) },
+                    value = localQuery,
+                    onValueChange = { newText ->
+                        localQuery = newText
+                        viewModel.onSearchQueryChanged(newText)
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = {
                         Text(
@@ -133,8 +141,11 @@ fun SearchScreen(
                         )
                     },
                     trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { viewModel.onSearchQueryChanged("") }) {
+                        if (localQuery.isNotEmpty()) {
+                            IconButton(onClick = {
+                                localQuery = ""
+                                viewModel.onSearchQueryChanged("")
+                            }) {
                                 Icon(Icons.Default.Close, contentDescription = "Wyczyść", tint = Color.Gray)
                             }
                         }
