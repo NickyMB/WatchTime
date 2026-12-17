@@ -92,7 +92,7 @@ fun MediaDetailsScreen(
             onAddComment = { text, rating, nick ->
                 viewModel.addEpisodeComment(text, rating, nick)
             },
-            onLikeComment = { localId -> viewModel.likeComment(localId) }
+            onLikeComment = { localId, remoteId -> viewModel.likeComment(localId, remoteId) }
         )
     }
 
@@ -510,7 +510,7 @@ fun MediaDetailsScreen(
                 CommunityCommentCard(
                     comment = comment,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                    onLike = { localId -> viewModel.likeComment(localId) }
+                    onLike = { localId, remoteId -> viewModel.likeComment(localId, remoteId) }
                 )
             }
         }
@@ -526,7 +526,7 @@ private fun EpisodeDetailsBottomSheet(
     onDismiss: () -> Unit,
     onToggleWatched: () -> Unit,
     onAddComment: (String, Int, String) -> Unit,
-    onLikeComment: (Long) -> Unit
+    onLikeComment: (Long?, Long?) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var commentText by remember { mutableStateOf("") }
@@ -1034,7 +1034,7 @@ private fun PublicBadge() {
 private fun CommunityCommentCard(
     comment: CombinedComment,
     modifier: Modifier = Modifier,
-    onLike: (Long) -> Unit
+    onLike: (Long?, Long?) -> Unit
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -1060,7 +1060,11 @@ private fun CommunityCommentCard(
                 }
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
-                    text = if (comment.isFromTmdb) "Społeczność TMDB" else "Publiczny",
+                    text = when {
+                        comment.isFromTmdb -> "Społeczność TMDB"
+                        comment.remoteId != null -> "Społeczność"
+                        else -> "Publiczny"
+                    },
                     color = PurpleAccent.copy(alpha = 0.85f),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
@@ -1081,12 +1085,12 @@ private fun CommunityCommentCard(
                 fontSize = 14.sp,
                 lineHeight = 20.sp
             )
-            if (comment.localId != null) {
+            if (comment.localId != null || comment.remoteId != null) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable { onLike(comment.localId) }
+                        .clickable { onLike(comment.localId, comment.remoteId) }
                         .background(Color(0xFF2D293B))
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically

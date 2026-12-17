@@ -13,6 +13,9 @@ import pl.wsb.watchtime.data.local.AppDatabase
 import pl.wsb.watchtime.data.local.entity.CommentEntity
 import pl.wsb.watchtime.data.local.entity.MediaEntity
 import pl.wsb.watchtime.data.local.entity.WatchRecordEntity
+import pl.wsb.watchtime.data.remote.SupabaseClient
+import pl.wsb.watchtime.data.remote.SupabaseInsertCommentRequest
+import pl.wsb.watchtime.data.remote.SupabaseLikeRequest
 import pl.wsb.watchtime.data.remote.TmdbApiService
 import pl.wsb.watchtime.data.remote.TmdbClient
 import pl.wsb.watchtime.data.remote.model.*
@@ -895,21 +898,41 @@ class WatchTimeViewModel(
         if (epState.mediaId == 0L || content.isBlank()) return
 
         val finalAuthor = authorName.trim().ifBlank { syncManager.userNickname.value }
+        val cleanContent = content.trim()
+        val safeRating = rating.coerceIn(1, 10)
         syncManager.setUserNickname(finalAuthor)
 
         viewModelScope.launch(Dispatchers.IO) {
+            // Publikacja w zewnętrznej bazie Supabase (jeśli skonfigurowana)
+            var publishedRemotely = false
+            try {
+                SupabaseClient.apiService?.insertComment(
+                    SupabaseInsertCommentRequest(
+                        mediaId = epState.mediaId,
+                        seasonNumber = epState.seasonNumber,
+                        episodeNumber = epState.episodeNumber,
+                        author = finalAuthor,
+                        content = cleanContent,
+                        rating = safeRating
+                    )
+                )
+                publishedRemotely = SupabaseClient.isConfigured
+            } catch (_: Exception) {
+                // brak sieci – zapisz lokalnie
+            }
+
             commentDao.insertComment(
                 CommentEntity(
                     mediaId = epState.mediaId,
                     seasonNumber = epState.seasonNumber,
                     episodeNumber = epState.episodeNumber,
                     author = finalAuthor,
-                    content = content.trim(),
-                    rating = rating.coerceIn(1, 10),
+                    content = cleanContent,
+                    rating = safeRating,
                     createdAt = System.currentTimeMillis(),
                     isPublic = true,
                     likesCount = 0,
-                    isSyncedToGoogle = true
+                    isSyncedToGoogle = publishedRemotely
                 )
             )
 
@@ -919,14 +942,27 @@ class WatchTimeViewModel(
                 epState.episodeNumber
             )
             _episodeDetailsState.update { it.copy(comments = updatedComments) }
-            _statusMessage.value = "Komentarz został opublikowany publicznie dla społeczności!"
+            _statusMessage.value = if (publishedRemotely) {
+                "Komentarz opublikowany w chmurze społeczności!"
+            } else {
+                "Komentarz zapisany lokalnie."
+            }
             scheduleAutoSync()
         }
     }
 
-    fun likeComment(localCommentId: Long) {
+    fun likeComment(localCommentId: Long?, remoteCommentId: Long? = null) {
         viewModelScope.launch(Dispatchers.IO) {
-            commentDao.incrementLikes(localCommentId)
+            if (localCommentId != null) {
+                commentDao.incrementLikes(localCommentId)
+            }
+            if (remoteCommentId != null) {
+                try {
+                    SupabaseClient.apiService?.incrementLike(SupabaseLikeRequest(remoteCommentId))
+                } catch (_: Exception) {
+                    // offline
+                }
+            }
 
             val currentMedia = _selectedMediaState.value.mediaEntity
             if (currentMedia != null) {
@@ -950,28 +986,68 @@ class WatchTimeViewModel(
         }
     }
 
+    private suspend fun fetchRemoteSupabaseComments(
+        mediaId: Long,
+        seasonNumber: Int,
+        episodeNumber: Int
+    ): List<CombinedComment> {
+        val api = SupabaseClient.apiService ?: return emptyList()
+        return try {
+            api.getComments(
+                mediaIdFilter = "eq.$mediaId",
+                seasonFilter = "eq.$seasonNumber",
+                episodeFilter = "eq.$episodeNumber"
+            ).mapNotNull { dto ->
+                val rid = dto.id ?: return@mapNotNull null
+                CombinedComment(
+                    id = "supa_$rid",
+                    localId = null,
+                    remoteId = rid,
+                    mediaId = dto.mediaId,
+                    author = dto.author,
+                    content = dto.content,
+                    rating = dto.rating,
+                    dateString = dto.createdAt?.take(16)?.replace("T", " ") ?: "",
+                    isFromTmdb = false,
+                    isLocalUser = false,
+                    isPublic = true,
+                    likesCount = dto.likesCount
+                )
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
     private suspend fun fetchEpisodeComments(
         mediaId: Long,
         seasonNumber: Int,
         episodeNumber: Int
     ): List<CombinedComment> {
         val df = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault())
+        val remote = fetchRemoteSupabaseComments(mediaId, seasonNumber, episodeNumber)
+        val remoteKeys = remote.map { "${it.author}|${it.content}" }.toSet()
+
         val localEntities = commentDao.getCommentsForEpisodeDirect(mediaId, seasonNumber, episodeNumber)
-        return localEntities.map { entity ->
-            CombinedComment(
-                id = "ep_local_${entity.id}",
-                localId = entity.id,
-                mediaId = entity.mediaId,
-                author = entity.author,
-                content = entity.content,
-                rating = entity.rating,
-                dateString = df.format(Date(entity.createdAt)),
-                isFromTmdb = false,
-                isLocalUser = true,
-                isPublic = entity.isPublic,
-                likesCount = entity.likesCount
-            )
-        }
+        val local = localEntities
+            .filter { "${it.author}|${it.content}" !in remoteKeys }
+            .map { entity ->
+                CombinedComment(
+                    id = "ep_local_${entity.id}",
+                    localId = entity.id,
+                    remoteId = null,
+                    mediaId = entity.mediaId,
+                    author = entity.author,
+                    content = entity.content,
+                    rating = entity.rating,
+                    dateString = df.format(Date(entity.createdAt)),
+                    isFromTmdb = false,
+                    isLocalUser = true,
+                    isPublic = entity.isPublic,
+                    likesCount = entity.likesCount
+                )
+            }
+        return remote + local
     }
 
     fun addComment(content: String, rating: Int, authorName: String = syncManager.userNickname.value) {
@@ -980,55 +1056,84 @@ class WatchTimeViewModel(
         if (content.isBlank()) return
 
         val finalAuthor = authorName.trim().ifBlank { syncManager.userNickname.value }
+        val cleanContent = content.trim()
+        val safeRating = rating.coerceIn(1, 10)
         syncManager.setUserNickname(finalAuthor)
 
         viewModelScope.launch(Dispatchers.IO) {
+            var publishedRemotely = false
+            try {
+                SupabaseClient.apiService?.insertComment(
+                    SupabaseInsertCommentRequest(
+                        mediaId = media.id,
+                        seasonNumber = 0,
+                        episodeNumber = 0,
+                        author = finalAuthor,
+                        content = cleanContent,
+                        rating = safeRating
+                    )
+                )
+                publishedRemotely = SupabaseClient.isConfigured
+            } catch (_: Exception) {
+                // brak sieci – zapisz lokalnie
+            }
+
             val newComment = CommentEntity(
                 mediaId = media.id,
                 seasonNumber = 0,
                 episodeNumber = 0,
                 author = finalAuthor,
-                content = content.trim(),
-                rating = rating.coerceIn(1, 10),
+                content = cleanContent,
+                rating = safeRating,
                 createdAt = System.currentTimeMillis(),
                 isPublic = true,
                 likesCount = 0,
-                isSyncedToGoogle = true
+                isSyncedToGoogle = publishedRemotely
             )
             commentDao.insertComment(newComment)
 
             val updatedComments = fetchCombinedComments(media.id, current.isMovie)
-            val localRatings = updatedComments.filter { it.isLocalUser && it.rating != null }.mapNotNull { it.rating }
+            val userRatings = updatedComments.filter { !it.isFromTmdb && it.rating != null }.mapNotNull { it.rating }
             _selectedMediaState.update {
                 it.copy(
                     comments = updatedComments,
-                    userAverageRating = if (localRatings.isNotEmpty()) localRatings.average() else null,
-                    userRatingsCount = localRatings.size
+                    userAverageRating = if (userRatings.isNotEmpty()) userRatings.average() else null,
+                    userRatingsCount = userRatings.size
                 )
             }
-            _statusMessage.value = "Opinia została opublikowana publicznie dla innych widzów!"
+            _statusMessage.value = if (publishedRemotely) {
+                "Opinia opublikowana w chmurze społeczności!"
+            } else {
+                "Opinia zapisana lokalnie."
+            }
             scheduleAutoSync()
         }
     }
 
     private suspend fun fetchCombinedComments(mediaId: Long, isMovie: Boolean): List<CombinedComment> {
+        val remoteSupabase = fetchRemoteSupabaseComments(mediaId, 0, 0)
+        val remoteKeys = remoteSupabase.map { "${it.author}|${it.content}" }.toSet()
+
         val localEntities = commentDao.getCommentsForMediaDirect(mediaId)
-        val localCombined = localEntities.map { entity ->
-            val df = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault())
-            CombinedComment(
-                id = "local_${entity.id}",
-                localId = entity.id,
-                mediaId = entity.mediaId,
-                author = entity.author,
-                content = entity.content,
-                rating = entity.rating,
-                dateString = df.format(Date(entity.createdAt)),
-                isFromTmdb = false,
-                isLocalUser = true,
-                isPublic = entity.isPublic,
-                likesCount = entity.likesCount
-            )
-        }
+        val localCombined = localEntities
+            .filter { "${it.author}|${it.content}" !in remoteKeys }
+            .map { entity ->
+                val df = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault())
+                CombinedComment(
+                    id = "local_${entity.id}",
+                    localId = entity.id,
+                    remoteId = null,
+                    mediaId = entity.mediaId,
+                    author = entity.author,
+                    content = entity.content,
+                    rating = entity.rating,
+                    dateString = df.format(Date(entity.createdAt)),
+                    isFromTmdb = false,
+                    isLocalUser = true,
+                    isPublic = entity.isPublic,
+                    likesCount = entity.likesCount
+                )
+            }
 
         val tmdbCombined = try {
             val response = if (isMovie) tmdbApi.getMovieReviews(mediaId) else tmdbApi.getTvReviews(mediaId)
@@ -1036,6 +1141,7 @@ class WatchTimeViewModel(
                 CombinedComment(
                     id = "tmdb_${review.id}",
                     localId = null,
+                    remoteId = null,
                     mediaId = mediaId,
                     author = review.author,
                     content = review.content,
@@ -1051,7 +1157,7 @@ class WatchTimeViewModel(
             emptyList()
         }
 
-        return localCombined + tmdbCombined
+        return remoteSupabase + localCombined + tmdbCombined
     }
 
     fun setAutoSyncEnabled(enabled: Boolean) {

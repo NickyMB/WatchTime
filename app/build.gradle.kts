@@ -15,8 +15,8 @@ android {
         applicationId = "pl.wsb.watchtime"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.1.1"
+        versionCode = 8
+        versionName = "1.1.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -25,6 +25,22 @@ android {
 
         // Domyślny klucz TMDB działający out-of-the-box
         buildConfigField("String", "TMDB_API_KEY", "\"4e44d9029b1270a757cddc766a1bcb63\"")
+
+        // Zewnętrzne komentarze społeczności (Supabase Free Tier – opcjonalne, z local.properties lub env)
+        val localPropsFile = rootProject.file("local.properties")
+        val localProps = Properties().apply {
+            if (localPropsFile.exists()) {
+                localPropsFile.inputStream().use { load(it) }
+            }
+        }
+        val supabaseUrl = (System.getenv("SUPABASE_URL")
+            ?: localProps.getProperty("SUPABASE_URL")
+            ?: "https://ucgluhnhurjklouwsblq.supabase.co").trim()
+        val supabaseAnonKey = (System.getenv("SUPABASE_ANON_KEY")
+            ?: localProps.getProperty("SUPABASE_ANON_KEY")
+            ?: "sb_publishable_Kal6JWUxT_DdYe0uTZcXgQ_fmNaqfeF").trim()
+        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
     }
 
     val keystorePropsFile = rootProject.file("keystore.properties")

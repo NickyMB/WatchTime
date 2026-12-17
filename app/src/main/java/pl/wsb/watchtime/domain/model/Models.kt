@@ -93,6 +93,7 @@ data class UpcomingEpisodeItem(
 data class CombinedComment(
     val id: String,
     val localId: Long? = null,
+    val remoteId: Long? = null,
     val mediaId: Long,
     val author: String,
     val content: String,

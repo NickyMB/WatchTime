@@ -7,6 +7,9 @@
     @com.google.gson.annotations.SerializedName <fields>;
 }
 -keep class pl.wsb.watchtime.data.remote.model.** { *; }
+-keep class pl.wsb.watchtime.data.remote.SupabaseCommentDto { *; }
+-keep class pl.wsb.watchtime.data.remote.SupabaseInsertCommentRequest { *; }
+-keep class pl.wsb.watchtime.data.remote.SupabaseLikeRequest { *; }
 -keep class pl.wsb.watchtime.data.local.entity.** { *; }
 -keep class pl.wsb.watchtime.data.sync.SyncPayload { *; }
 -keep class pl.wsb.watchtime.data.sync.GoogleUserProfile { *; }
