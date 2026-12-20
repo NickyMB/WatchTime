@@ -76,6 +76,10 @@ fun StatsScreen(
     val tasteProfile by viewModel.viewerTasteProfile.collectAsState()
     var selectedPieTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Tematyki, 1 = Aktorzy, 2 = Wykonawcy
 
+    LaunchedEffect(Unit) {
+        viewModel.syncMutualFriendsFromCloud()
+    }
+
     var friendCodeInput by remember { mutableStateOf("") }
     var selectedFriendForCompare by remember { mutableStateOf<FriendProfileItem?>(null) }
     var showInviteFriendDialog by remember { mutableStateOf(false) }

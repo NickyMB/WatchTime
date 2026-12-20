@@ -413,6 +413,7 @@ class WatchTimeViewModel(
             if (syncManager.autoSyncEnabled.value) {
                 syncManager.performSync()
             }
+            syncMutualFriendsFromCloud()
             // Sprawdź w tle, czy na GitHubie jest nowsza wersja aplikacji
             checkForAppUpdate(manual = false)
         }
@@ -562,30 +563,180 @@ class WatchTimeViewModel(
         _statusMessage.value = "Dodano $cleaned do znajomych (wysłano zaproszenie)!"
     }
 
-    fun addFriendFromInviteText(rawInput: String) {
-        val parsed = syncManager.decodeFriendProfileToken(rawInput)
-        if (parsed == null) {
-            _statusMessage.value = "Nieprawidłowy kod znajomego. Wklej wiadomość z kodem WT1:... z Facebooka/Messengera."
-            return
+    private fun buildCurrentUserProfileDto(): SupabaseUserProfileDto {
+        val stats = watchStats.value
+        val items = mediaProgressList.value.take(15).map { item ->
+            FriendWatchingItem(
+                id = item.media.id,
+                title = item.media.title,
+                mediaType = item.media.mediaType,
+                posterPath = item.media.posterPath,
+                watchedCount = item.watchedEpisodesCount,
+                totalCount = item.totalEpisodesCount
+            )
         }
-        if (parsed.friendCode == syncManager.friendCode.value) {
-            _statusMessage.value = "To jest Twój własny profil!"
-            return
-        }
-        // Jeśli wcześniej dodano tę osobę jako zaproszoną (INV-...) o tej samej nazwie, zastąp placeholder pełnym profilem
-        syncManager.localFriends.value
-            .firstOrNull {
-                it.friendCode.startsWith("INV-") &&
-                    it.nickname.equals(parsed.nickname, ignoreCase = true)
-            }
-            ?.let { syncManager.removeLocalFriend(it.friendCode) }
+        return SupabaseUserProfileDto(
+            friendCode = syncManager.friendCode.value,
+            nickname = syncManager.userNickname.value.ifBlank { "Widz WatchTime" },
+            totalMinutes = stats.totalMinutes,
+            watchedMoviesCount = stats.watchedMoviesCount,
+            watchedEpisodesCount = stats.watchedEpisodesCount,
+            watchingJson = Gson().toJson(items)
+        )
+    }
 
-        syncManager.saveLocalFriend(parsed)
-        _statusMessage.value = "Dodano znajomego: ${parsed.nickname} (zapisano lokalnie na telefonie)!"
+    private fun SupabaseUserProfileDto.toFriendProfileItem(): FriendProfileItem {
+        val listType = object : TypeToken<List<FriendWatchingItem>>() {}.type
+        val parsedItems = runCatching {
+            Gson().fromJson<List<FriendWatchingItem>>(watchingJson, listType).orEmpty()
+        }.getOrDefault(emptyList())
+        return FriendProfileItem(
+            friendCode = friendCode,
+            nickname = nickname,
+            totalMinutes = totalMinutes,
+            watchedMoviesCount = watchedMoviesCount,
+            watchedEpisodesCount = watchedEpisodesCount,
+            watchingItems = parsedItems
+        )
+    }
+
+    /**
+     * Synchronizuje wzajemnych znajomych:
+     * 1. Wysyła aktualny profil bieżącego użytkownika, aby znajomi widzieli świeże statystyki.
+     * 2. Pobiera listę wzajemnych znajomych (również tych, którzy właśnie dodali nas po swojej stronie!)
+     *    i automatycznie dodaje / aktualizuje ich w lokalnej liście.
+     */
+    fun syncMutualFriendsFromCloud() {
+        val api = SupabaseClient.apiService ?: return
+        val myCode = syncManager.friendCode.value.trim()
+        if (myCode.length < 4) return
+
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                // 1. Zaktualizuj mój profil
+                runCatching { api.upsertUserProfile(buildCurrentUserProfileDto()) }
+
+                // 2. Pobierz wszystkie moje relacje znajomości (w tym dodane przez drugą osobę!)
+                val friendships = api.getFriendships("eq.$myCode")
+                val friendCodes = friendships
+                    .map { it.friendCode.trim() }
+                    .filter { it.isNotBlank() && !it.equals(myCode, ignoreCase = true) }
+                    .distinct()
+
+                if (friendCodes.isEmpty()) return@launch
+
+                // 3. Pobierz aktualne profile tych znajomych i zapisz lokalnie
+                val inFilter = "in.(${friendCodes.joinToString(",")})"
+                val profiles = api.getProfilesByCodes(inFilter)
+                for (dto in profiles) {
+                    val item = dto.toFriendProfileItem()
+                    syncManager.localFriends.value
+                        .firstOrNull {
+                            it.friendCode.startsWith("INV-") &&
+                                it.nickname.equals(item.nickname, ignoreCase = true)
+                        }
+                        ?.let { syncManager.removeLocalFriend(it.friendCode) }
+                    syncManager.saveLocalFriend(item)
+                }
+            } catch (_: Exception) {
+                // tryb offline – lokalna lista znajomych działa bez zakłóceń
+            }
+        }
+    }
+
+    fun addFriendFromInviteText(rawInput: String) {
+        val myCode = syncManager.friendCode.value.trim()
+        val parsed = syncManager.decodeFriendProfileToken(rawInput)
+        if (parsed != null) {
+            if (parsed.friendCode.equals(myCode, ignoreCase = true)) {
+                _statusMessage.value = "To jest Twój własny profil!"
+                return
+            }
+            // Jeśli wcześniej dodano tę osobę jako zaproszoną (INV-...) o tej samej nazwie, zastąp placeholder pełnym profilem
+            syncManager.localFriends.value
+                .firstOrNull {
+                    it.friendCode.startsWith("INV-") &&
+                        it.nickname.equals(parsed.nickname, ignoreCase = true)
+                }
+                ?.let { syncManager.removeLocalFriend(it.friendCode) }
+
+            syncManager.saveLocalFriend(parsed)
+            _statusMessage.value = "Dodano znajomego: ${parsed.nickname} (obustronnie – Ty też pojawisz się u niego/niej)!"
+
+            // Rejestruj obustronną znajomość w tle, aby druga osoba również od razu dostała nas na swoją listę!
+            val api = SupabaseClient.apiService
+            if (api != null && myCode.length >= 4 && parsed.friendCode.length >= 4) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    runCatching {
+                        val myDto = buildCurrentUserProfileDto()
+                        val friendDto = SupabaseUserProfileDto(
+                            friendCode = parsed.friendCode,
+                            nickname = parsed.nickname.ifBlank { "Znajomy" },
+                            totalMinutes = parsed.totalMinutes,
+                            watchedMoviesCount = parsed.watchedMoviesCount,
+                            watchedEpisodesCount = parsed.watchedEpisodesCount,
+                            watchingJson = Gson().toJson(parsed.watchingItems)
+                        )
+                        api.upsertUserProfile(myDto)
+                        api.upsertUserProfile(friendDto)
+                        api.addFriendship(SupabaseFriendshipDto(userCode = myCode, friendCode = parsed.friendCode))
+                        api.addFriendship(SupabaseFriendshipDto(userCode = parsed.friendCode, friendCode = myCode))
+                    }
+                }
+            }
+            return
+        }
+
+        // Obsługa także krótkiego kodu znajomego (np. WT-AB12C)
+        val shortCodeMatch = Regex("WT-[A-Z0-9]{4,12}", RegexOption.IGNORE_CASE).find(rawInput.trim())
+        if (shortCodeMatch != null) {
+            val targetCode = shortCodeMatch.value.uppercase(Locale.US)
+            if (targetCode.equals(myCode, ignoreCase = true)) {
+                _statusMessage.value = "To jest Twój własny kod!"
+                return
+            }
+            val api = SupabaseClient.apiService
+            if (api != null) {
+                viewModelScope.launch(Dispatchers.IO) {
+                    try {
+                        val found = api.getProfileByCode("eq.$targetCode").firstOrNull()
+                        if (found != null) {
+                            val item = found.toFriendProfileItem()
+                            syncManager.saveLocalFriend(item)
+                            runCatching {
+                                api.upsertUserProfile(buildCurrentUserProfileDto())
+                                api.addFriendship(SupabaseFriendshipDto(userCode = myCode, friendCode = targetCode))
+                                api.addFriendship(SupabaseFriendshipDto(userCode = targetCode, friendCode = myCode))
+                            }
+                            _statusMessage.value = "Dodano znajomego: ${item.nickname} (obustronnie)!"
+                        } else {
+                            _statusMessage.value = "Nie znaleziono użytkownika o kodzie $targetCode. Wklej pełny kod WT2:..."
+                        }
+                    } catch (_: Exception) {
+                        _statusMessage.value = "Brak sieci – wklej pełny kod WT2:... znajomego."
+                    }
+                }
+                return
+            }
+        }
+
+        _statusMessage.value = "Nieprawidłowy kod znajomego. Wklej wiadomość z kodem WT2:/WT1:... z Facebooka/Messengera."
     }
 
     fun removeFriend(friendCode: String) {
         syncManager.removeLocalFriend(friendCode)
+        val myCode = syncManager.friendCode.value.trim()
+        val api = SupabaseClient.apiService
+        if (api != null && myCode.length >= 4 && friendCode.length >= 4) {
+            viewModelScope.launch(Dispatchers.IO) {
+                runCatching {
+                    api.deleteFriendship(
+                        userCodeFilter = "eq.$myCode",
+                        friendCodeFilter = "eq.$friendCode"
+                    )
+                }
+            }
+        }
         _statusMessage.value = "Usunięto znajomego z listy."
     }
 
