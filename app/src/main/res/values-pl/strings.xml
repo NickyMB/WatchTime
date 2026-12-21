@@ -47,6 +47,10 @@
     <string name="calendar_title">Kalendarz</string>
     <string name="calendar_today">Dzisiaj</string>
     <string name="calendar_empty">Brak nadchodzących premier. Dodaj obserwowane seriale lub filmy w zakładce Szukaj.</string>
+    <string name="calendar_no_premieres_on_day">Brak premier w dniu %1$s</string>
+    <string name="calendar_jump_nearest">Przejdź do najbliższej: %1$s</string>
+    <string name="calendar_all_upcoming">Wszystkie nadchodzące</string>
+    <string name="calendar_selected_day_only">Wybrany dzień</string>
 
     <!-- Statystyki -->
     <string name="stats_title">Statystyki</string>

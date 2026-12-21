@@ -47,6 +47,10 @@
     <string name="calendar_title">Calendar</string>
     <string name="calendar_today">Today</string>
     <string name="calendar_empty">No upcoming premieres. Add tracked series or movies in the Search tab.</string>
+    <string name="calendar_no_premieres_on_day">No premieres on %1$s</string>
+    <string name="calendar_jump_nearest">Jump to nearest: %1$s</string>
+    <string name="calendar_all_upcoming">All upcoming</string>
+    <string name="calendar_selected_day_only">Selected day</string>
 
     <!-- Stats -->
     <string name="stats_title">Statistics</string>
