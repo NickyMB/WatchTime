@@ -72,6 +72,9 @@ fun StatsScreen(
     val monthlyBars by viewModel.monthlyWatchBars.collectAsState()
     val recentActivities by viewModel.recentActivityList.collectAsState()
     val friendsList by viewModel.friendsList.collectAsState()
+    val myFriendCode by viewModel.myFriendCode.collectAsState()
+    val friendSearchResults by viewModel.friendSearchResults.collectAsState()
+    val isSearchingFriends by viewModel.isSearchingFriends.collectAsState()
     val myMediaList by viewModel.mediaProgressList.collectAsState()
     val tasteProfile by viewModel.viewerTasteProfile.collectAsState()
     var selectedPieTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Tematyki, 1 = Aktorzy, 2 = Wykonawcy
@@ -627,7 +630,7 @@ fun StatsScreen(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "Znajomi (Facebook / Messenger)",
+                            text = stringResource(R.string.stats_friends_title),
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
                             fontSize = 17.sp
@@ -640,6 +643,48 @@ fun StatsScreen(
                         fontSize = 13.sp,
                         lineHeight = 19.sp
                     )
+
+                    // Krótki 6-znakowy unikatowy kod użytkownika + szybkie kopiowanie
+                    val copiedToast = stringResource(R.string.stats_friends_code_copied, myFriendCode)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF1A1822))
+                            .clickable {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText("WatchTime Code", myFriendCode))
+                                Toast.makeText(context, copiedToast, Toast.LENGTH_SHORT).show()
+                            }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = stringResource(R.string.stats_friends_your_code, myFriendCode),
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 16.sp,
+                            letterSpacing = 1.sp
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ContentCopy,
+                                contentDescription = null,
+                                tint = PurpleAccent,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.stats_friends_copy_code, myFriendCode),
+                                color = PurpleAccent,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
 
                     Button(
                         onClick = { showInviteFriendDialog = true },
@@ -662,33 +707,7 @@ fun StatsScreen(
                         )
                     }
 
-                    val copiedToast = stringResource(R.string.stats_friends_code_copied)
-                    OutlinedButton(
-                        onClick = {
-                            val token = viewModel.buildMyFriendToken()
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            cm.setPrimaryClip(ClipData.newPlainText("WatchTime Friend Code", token))
-                            Toast.makeText(context, copiedToast, Toast.LENGTH_SHORT).show()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, PurpleAccent.copy(alpha = 0.6f))
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ContentCopy,
-                            contentDescription = null,
-                            tint = PurpleAccent,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.stats_friends_copy_code),
-                            color = PurpleAccent,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp
-                        )
-                    }
-
+                    // Wyszukiwarka znajomych po nicku LUB wklejenie krótkiego 6-znakowego kodu
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -696,10 +715,17 @@ fun StatsScreen(
                     ) {
                         OutlinedTextField(
                             value = friendCodeInput,
-                            onValueChange = { friendCodeInput = it },
+                            onValueChange = {
+                                friendCodeInput = it
+                                viewModel.searchFriends(it)
+                            },
                             modifier = Modifier.weight(1f),
                             placeholder = {
-                                Text("Wklej kod WT1:... od znajomego", color = Color(0xFF888492), fontSize = 13.sp)
+                                Text(
+                                    stringResource(R.string.stats_friends_paste_hint),
+                                    color = Color(0xFF888492),
+                                    fontSize = 12.sp
+                                )
                             },
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
@@ -717,6 +743,7 @@ fun StatsScreen(
                                 if (friendCodeInput.isNotBlank()) {
                                     viewModel.addFriendFromInviteText(friendCodeInput)
                                     friendCodeInput = ""
+                                    viewModel.searchFriends("")
                                 }
                             },
                             shape = RoundedCornerShape(12.dp),
@@ -729,6 +756,90 @@ fun StatsScreen(
                                 tint = PurpleAccent,
                                 modifier = Modifier.size(20.dp)
                             )
+                        }
+                    }
+
+                    // Wyniki wyszukiwania innych użytkowników WatchTime (po nicku lub kodzie)
+                    if (isSearchingFriends) {
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth().height(2.dp),
+                            color = PurpleAccent,
+                            trackColor = Color.Transparent
+                        )
+                    } else if (friendCodeInput.trim().length >= 2) {
+                        if (friendSearchResults.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.stats_friends_no_search_results),
+                                color = Color(0xFF888492),
+                                fontSize = 12.sp
+                            )
+                        } else {
+                            val existingCodes = remember(friendsList) {
+                                friendsList.map { it.friendCode.uppercase() }.toSet()
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                friendSearchResults.forEach { found ->
+                                    val alreadyFriend = found.friendCode.uppercase() in existingCodes
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color(0xFF282436))
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = found.nickname,
+                                                color = Color.White,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 14.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = "${found.friendCode} • ${WatchStats.formatMinutes(found.totalMinutes)}",
+                                                color = Color(0xFFB5B2C2),
+                                                fontSize = 11.sp
+                                            )
+                                        }
+                                        if (alreadyFriend) {
+                                            Text(
+                                                text = stringResource(R.string.stats_friends_already_added),
+                                                color = Color(0xFF81C784),
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        } else {
+                                            Button(
+                                                onClick = {
+                                                    viewModel.addFriendMutual(found)
+                                                    friendCodeInput = ""
+                                                    viewModel.searchFriends("")
+                                                },
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = ButtonDefaults.buttonColors(containerColor = PurpleAccent),
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                                modifier = Modifier.height(32.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.PersonAdd,
+                                                    contentDescription = null,
+                                                    tint = Color.Black,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(
+                                                    text = stringResource(R.string.common_add),
+                                                    color = Color.Black,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 12.sp
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 

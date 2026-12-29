@@ -108,6 +108,12 @@ interface SupabaseCommentsApi {
         @Query("friend_code") friendCodesInFilter: String
     ): List<SupabaseUserProfileDto>
 
+    @GET("rest/v1/user_profiles")
+    suspend fun searchProfiles(
+        @Query("or") orFilter: String,
+        @Query("limit") limit: Int = 15
+    ): List<SupabaseUserProfileDto>
+
     @Headers("Prefer: resolution=ignore-duplicates")
     @POST("rest/v1/friendships")
     suspend fun addFriendship(

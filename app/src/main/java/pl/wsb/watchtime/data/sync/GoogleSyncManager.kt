@@ -249,13 +249,42 @@ class GoogleSyncManager(
     }
 
     private fun loadOrGenerateFriendCode(): String {
-        val existing = prefs.getString("my_friend_code", null)
-        if (!existing.isNullOrBlank()) return existing
+        val existing = prefs.getString("my_friend_code", null)?.trim()
+        if (!existing.isNullOrBlank()) {
+            // Skróć stare kody z prefiksem WT- do krótkiej 5-6 znakowej formy
+            val normalized = existing.removePrefix("WT-").uppercase(java.util.Locale.US)
+            if (normalized.length in 5..8) {
+                if (normalized != existing) {
+                    prefs.edit().putString("my_friend_code", normalized).apply()
+                }
+                return normalized
+            }
+        }
         val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-        val randomPart = (1..5).map { chars.random() }.joinToString("")
-        val generated = "WT-$randomPart"
+        val generated = (1..6).map { chars.random() }.joinToString("")
         prefs.edit().putString("my_friend_code", generated).apply()
         return generated
+    }
+
+    /**
+     * Przydziela unikatowy, krótki 6-znakowy kod użytkownika powiązany z adresem konta (np. Google).
+     * Dzięki deterministycznemu skrótowi SHA-256 ten sam użytkownik ma zawsze ten sam kod nawet po reinstalacji!
+     */
+    fun assignUniqueCodeForAccount(accountEmail: String): String {
+        val normalizedEmail = accountEmail.trim().lowercase(java.util.Locale.US)
+        if (normalizedEmail.isBlank()) return _friendCode.value
+        val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest("watchtime_code:$normalizedEmail".toByteArray(Charsets.UTF_8))
+        val sb = StringBuilder(6)
+        for (i in 0 until 6) {
+            val idx = (digest[i].toInt() and 0xFF) % alphabet.length
+            sb.append(alphabet[idx])
+        }
+        val code = sb.toString()
+        prefs.edit().putString("my_friend_code", code).apply()
+        _friendCode.value = code
+        return code
     }
 
     companion object {
