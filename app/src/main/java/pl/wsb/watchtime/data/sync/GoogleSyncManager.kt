@@ -48,14 +48,16 @@ data class ExcludedRecommendationItem(
 )
 
 data class SyncPayload(
-    val version: Int = 3,
+    val version: Int = 4,
     val lastSyncTime: Long,
     val userEmail: String,
     val mediaItems: List<MediaEntity>,
     val watchRecords: List<WatchRecordEntity>,
     val comments: List<CommentEntity>,
     val excludedRecommendations: List<ExcludedRecommendationItem>? = null,
-    val dislikedGenreCounts: Map<Int, Int>? = null
+    val dislikedGenreCounts: Map<Int, Int>? = null,
+    val friends: List<FriendProfileItem>? = null,
+    val friendCode: String? = null
 )
 
 sealed class SyncState {
@@ -287,15 +289,9 @@ class GoogleSyncManager(
         return code
     }
 
-    companion object {
-        // Domyślny znajomy twórcy aplikacji (Mikolajbacior / WT-ZZ6J2) widoczny u każdego użytkownika
-        private const val FOUNDER_FRIEND_TOKEN =
-            "WT1:H4sIAAAAAAAA_53UW5OaMBQA4L-S4VlbLguIbyp42fWCAqvS6UOAIEGSIEao7ux_L-6tM7adsh3ezpmcfDkn5EmIC4xoNGARErrC2m37vnYvCy2B4nBPIblGZ3jPMpgGMMSsqFOccZjNMD1xdBS6SsdQdLElVJCHCYqsHB_rYscBO1EudA3jTv3IzViJPzJSR3lLYLqbcETqWt-eBBwJXdm4k9W7lkBQhKF7zq8Icl1bb56zI0eFDXlSB7-SbaX7Z5QenIE9zApXTsf-wnJ801O-pPnuisU8ezkEvCCwOlGKii5wEwSckBVhAtwCw-z4fqp32wf5PfDceqVJnfqTm9CiQJGncIGDyspwjzhTOU3NocbMKL2hORwWYA2L4ytshY8IsBg4-3MFsz0qPoEz1Ca0H7HTY32LGLN5PyXZPDS303LqzDJ6-DvtbbBgMpmANlihEtHdi5Nfm4nryp9gKk2YWrWPWZlT3Tp0ou38AY5Ue6scZHbQGjBr5LWbdgIpZwTMEIUhamzUNb0J8aKfmHEhy2hZeap_Px7mpezlmSJi6YY4hkVxBjbj9WoAafTStjHM4nY_YywCdoHpJ3xSpwkvtnk2WEjnJadsOl5UD3x90aNAW428G961VUMc8wRYGSKo3quxRJSVTqM_IvB06pKSnMVEefRsUSolV8ZkN9bmf9D0CLzULwNwchyhoj2DFMiNUaraqD9wdCrnPQj903qzXS61uVzqJjrZGunf3rD_UxhNFIchqZJHj3nOJt0_rEgI1fPItDb9yW8vxS-F0nxAhiI2YSiXIFA3pphYvc4k74UeKaV7Y4VS5bYZfx7Pv0Hfn38C3HpbLHAGAAA="
-    }
-
     private fun loadLocalFriends(): List<FriendProfileItem> {
         val json = prefs.getString("local_friends_json", null)
-        val saved = if (!json.isNullOrBlank()) {
+        return if (!json.isNullOrBlank()) {
             try {
                 val type = object : TypeToken<List<FriendProfileItem>>() {}.type
                 gson.fromJson<List<FriendProfileItem>>(json, type) ?: emptyList()
@@ -305,29 +301,21 @@ class GoogleSyncManager(
         } else {
             emptyList()
         }
-
-        // Każdy użytkownik zawsze ma w znajomych twórcę aplikacji (pomijając urządzenie samego twórcy)
-        val founder = decodeFriendProfileToken(FOUNDER_FRIEND_TOKEN)
-        val myCode = _friendCode.value
-        val withFounder = if (founder != null && founder.friendCode != myCode && saved.none { it.friendCode == founder.friendCode }) {
-            (saved + founder).sortedByDescending { it.totalMinutes }
-        } else {
-            saved
-        }
-        return withFounder
     }
 
     fun saveLocalFriend(friend: FriendProfileItem) {
-        val updated = (_localFriends.value.filterNot { it.friendCode == friend.friendCode } + friend)
+        val updated = (_localFriends.value.filterNot { it.friendCode.equals(friend.friendCode, ignoreCase = true) } + friend)
             .sortedByDescending { it.totalMinutes }
         _localFriends.value = updated
         prefs.edit().putString("local_friends_json", gson.toJson(updated)).apply()
+        runCatching { BackupManager(context).dataChanged() }
     }
 
     fun removeLocalFriend(friendCode: String) {
-        val updated = _localFriends.value.filterNot { it.friendCode == friendCode }
+        val updated = _localFriends.value.filterNot { it.friendCode.equals(friendCode, ignoreCase = true) }
         _localFriends.value = updated
         prefs.edit().putString("local_friends_json", gson.toJson(updated)).apply()
+        runCatching { BackupManager(context).dataChanged() }
     }
 
     /**
@@ -531,14 +519,16 @@ class GoogleSyncManager(
         val allComments = database.commentDao().getAllCommentsDirect()
 
         return SyncPayload(
-            version = 3,
+            version = 4,
             lastSyncTime = System.currentTimeMillis(),
             userEmail = _currentUser.value?.email ?: "auto-sync@watchtime.local",
             mediaItems = allMedia,
             watchRecords = allRecords,
             comments = allComments,
             excludedRecommendations = _excludedRecommendations.value,
-            dislikedGenreCounts = _dislikedGenreCounts.value
+            dislikedGenreCounts = _dislikedGenreCounts.value,
+            friends = _localFriends.value,
+            friendCode = _friendCode.value
         )
     }
 
@@ -557,11 +547,11 @@ class GoogleSyncManager(
             backupFile.writeText(jsonPayload, Charsets.UTF_8)
             runCatching { BackupManager(context).dataChanged() }
 
-            // Zapis w chmurze dla połączonego konta Google (tylko własne seriale/filmy/postęp – zero danych znajomych!)
+            // Zapis w chmurze dla połączonego konta Google (seriale, filmy, postęp, odrzucone propozycje oraz znajomi)
             val googleEmail = _currentUser.value?.email
             var cloudUploaded = false
             if (!googleEmail.isNullOrBlank() &&
-                (payload.mediaItems.isNotEmpty() || payload.watchRecords.isNotEmpty())
+                (payload.mediaItems.isNotEmpty() || payload.watchRecords.isNotEmpty() || !payload.friends.isNullOrEmpty())
             ) {
                 runCatching {
                     val hash = hashGoogleEmail(googleEmail)
@@ -682,6 +672,24 @@ class GoogleSyncManager(
                 mergedDislikes[gid] = maxOf(mergedDislikes[gid] ?: 0, cnt)
             }
             persistDislikedGenres(mergedDislikes)
+        }
+        // Przywróć i scal listę znajomych z konta / kopii zapasowej (aby nigdy nie znikali po aktualizacji!)
+        val restoredFriends = payload.friends.orEmpty()
+        if (restoredFriends.isNotEmpty()) {
+            val myCode = _friendCode.value
+            val byCode = LinkedHashMap<String, FriendProfileItem>()
+            for (f in _localFriends.value) {
+                byCode[f.friendCode.uppercase(java.util.Locale.US)] = f
+            }
+            for (f in restoredFriends) {
+                val key = f.friendCode.uppercase(java.util.Locale.US)
+                if (key.isNotBlank() && !key.equals(myCode, ignoreCase = true) && key !in byCode) {
+                    byCode[key] = f
+                }
+            }
+            val mergedFriends = byCode.values.sortedByDescending { it.totalMinutes }
+            _localFriends.value = mergedFriends
+            prefs.edit().putString("local_friends_json", gson.toJson(mergedFriends)).apply()
         }
     }
 

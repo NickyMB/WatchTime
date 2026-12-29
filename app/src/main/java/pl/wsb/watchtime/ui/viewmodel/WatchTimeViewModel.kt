@@ -709,6 +709,7 @@ class WatchTimeViewModel(
 
         syncManager.saveLocalFriend(friend)
         _statusMessage.value = "Dodano znajomego: ${friend.nickname} (obustronnie – widzicie się nawzajem)!"
+        scheduleAutoSync()
 
         val api = SupabaseClient.apiService
         if (api != null && myCode.length >= 4 && friend.friendCode.length >= 4) {
@@ -811,6 +812,7 @@ class WatchTimeViewModel(
             }
         }
         _statusMessage.value = "Usunięto znajomego z listy."
+        scheduleAutoSync()
     }
 
     private suspend fun refreshLibraryMetadataFromTmdb() {
