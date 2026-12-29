@@ -104,6 +104,7 @@ class WatchTimeViewModel(
 
     private var autoSyncJob: Job? = null
     private var recommendationsDebounceJob: Job? = null
+    private var calendarLoadJob: Job? = null
     private var searchJob: Job? = null
     private val searchCache = java.util.concurrent.ConcurrentHashMap<String, List<TmdbSearchResult>>()
 
@@ -272,6 +273,9 @@ class WatchTimeViewModel(
     // Grupy nadchodzących odcinków (Kalendarz)
     private val _calendarGroups = MutableStateFlow<List<UpcomingGroup>>(emptyList())
     val calendarGroups: StateFlow<List<UpcomingGroup>> = _calendarGroups.asStateFlow()
+
+    private val _isCalendarLoading = MutableStateFlow(false)
+    val isCalendarLoading: StateFlow<Boolean> = _isCalendarLoading.asStateFlow()
 
     // Komunikat zwrotny (np. po synchronizacji, zapisie kopii, dodaniu do kalendarza)
     private val _statusMessage = MutableStateFlow<String?>(null)
@@ -1444,9 +1448,12 @@ class WatchTimeViewModel(
     }
 
     fun loadCalendarUpcoming() {
-        viewModelScope.launch(Dispatchers.IO) {
+        calendarLoadJob?.cancel()
+        calendarLoadJob = viewModelScope.launch(Dispatchers.IO) {
+            _isCalendarLoading.value = true
+            val appLocale = Locale.getDefault()
             val isoFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            val displayFormat = SimpleDateFormat("EEEE, d MMM", Locale.ENGLISH)
+            val displayFormat = SimpleDateFormat("EEEE, d MMM", appLocale)
 
             val todayCal = Calendar.getInstance().apply {
                 set(Calendar.HOUR_OF_DAY, 0)
@@ -1456,6 +1463,34 @@ class WatchTimeViewModel(
             }
             val todayMillis = todayCal.timeInMillis
 
+            fun buildGroups(itemsList: List<Pair<String, UpcomingEpisodeCardItem>>): List<UpcomingGroup> {
+                if (itemsList.isEmpty()) return emptyList()
+                return itemsList
+                    .groupBy { it.first }
+                    .toSortedMap()
+                    .map { (dateIso, items) ->
+                        val parsed = try { isoFormat.parse(dateIso) } catch (_: Exception) { null }
+                        val diffDays = if (parsed != null) {
+                            TimeUnit.MILLISECONDS.toDays(parsed.time - todayMillis)
+                        } else 0L
+                        val badge = when {
+                            diffDays < 0L -> if (appLocale.language == "pl") "wczoraj" else "yesterday"
+                            diffDays == 0L -> if (appLocale.language == "pl") "dzisiaj" else "today"
+                            diffDays == 1L -> if (appLocale.language == "pl") "jutro" else "tomorrow"
+                            else -> if (appLocale.language == "pl") "za $diffDays dni" else "in ${diffDays}d"
+                        }
+                        val label = if (parsed != null) {
+                            displayFormat.format(parsed).replaceFirstChar { it.titlecase(appLocale) }
+                        } else dateIso
+                        UpcomingGroup(
+                            dateLabel = label,
+                            badgeLabel = badge,
+                            episodes = items.map { it.second }.distinctBy { "${it.mediaId}_${it.episodeCodeAndTitle}" },
+                            dateIso = dateIso
+                        )
+                    }
+            }
+
             val collected = mutableListOf<Pair<String, UpcomingEpisodeCardItem>>()
 
             try {
@@ -1463,7 +1498,7 @@ class WatchTimeViewModel(
                 val libraryTv = libraryAll.filter { it.mediaType == "tv" }
                 val libraryMovies = libraryAll.filter { it.mediaType == "movie" }
 
-                // Nadchodzące filmy z biblioteki (jeszcze przed premierą)
+                // 1. Natychmiast dodaj nadchodzące filmy z lokalnej bazy (0 ms, bez sieci!)
                 for (movie in libraryMovies) {
                     val rel = movie.releaseDate.trim()
                     if (rel.length >= 10) {
@@ -1474,9 +1509,9 @@ class WatchTimeViewModel(
                                 rel.take(10) to UpcomingEpisodeCardItem(
                                     mediaId = movie.id,
                                     showTitle = movie.title,
-                                    episodeCodeAndTitle = "Film • Premiera kinowa / VOD",
+                                    episodeCodeAndTitle = if (appLocale.language == "pl") "Film • Premiera kinowa / VOD" else "Movie • Cinema / VOD release",
                                     timeBadge = "$dur min",
-                                    airTimeHint = "Premiera filmu • ${rel.take(10)}",
+                                    airTimeHint = "${if (appLocale.language == "pl") "Premiera filmu" else "Movie release"} • ${rel.take(10)}",
                                     stillPath = movie.backdropPath ?: movie.posterPath,
                                     posterPath = movie.posterPath,
                                     airDateIso = rel.take(10),
@@ -1486,9 +1521,13 @@ class WatchTimeViewModel(
                         }
                     }
                 }
+                if (collected.isNotEmpty()) {
+                    _calendarGroups.value = buildGroups(collected)
+                }
 
-                // Równoległe pobieranie nadchodzących odcinków dla obserwowanych seriali (paczki po 6)
-                for (chunk in libraryTv.chunked(6)) {
+                // 2. Równoległe sprawdzanie seriali w paczkach po 10:
+                //    pomijamy getTvSeasonDetails dla zakończonych seriali (gdy nextEpisodeToAir == null)!
+                for (chunk in libraryTv.chunked(10)) {
                     val chunkResults = coroutineScope {
                         chunk.map { show ->
                             async {
@@ -1496,34 +1535,46 @@ class WatchTimeViewModel(
                                 val showItems = mutableListOf<Pair<String, UpcomingEpisodeCardItem>>()
                                 try {
                                     val tvDetails = tmdbApi.getTvDetails(show.id)
+                                    val nextEp = tvDetails.nextEpisodeToAir ?: return@async showItems
                                     val airTimeHint = estimatePolishAirTimeHint(tvDetails)
                                     val defaultRuntime = tvDetails.episodeRunTime?.firstOrNull { it > 0 }
                                         ?: show.runtimeMinutes.takeIf { it > 0 }
                                         ?: 45
-                                    val latestSeason = tvDetails.numberOfSeasons ?: show.numberOfSeasons
-                                    if (latestSeason > 0) {
-                                        val season = tmdbApi.getTvSeasonDetails(show.id, latestSeason)
-                                        season.episodes.forEach { ep ->
-                                            val airDate = ep.airDate
-                                            if (!airDate.isNullOrBlank()) {
-                                                val parsed = try { localIso.parse(airDate) } catch (_: Exception) { null }
-                                                if (parsed != null && parsed.time >= todayMillis - TimeUnit.DAYS.toMillis(1)) {
-                                                    val code = "S${ep.seasonNumber}E${ep.episodeNumber}"
-                                                    val titleSuffix = if (ep.name.isNotBlank()) " – ${ep.name}" else ""
-                                                    val epMinutes = ep.runtime?.takeIf { it > 0 } ?: defaultRuntime
-                                                    showItems.add(
-                                                        airDate to UpcomingEpisodeCardItem(
-                                                            mediaId = show.id,
-                                                            showTitle = show.title,
-                                                            episodeCodeAndTitle = "$code$titleSuffix",
-                                                            timeBadge = "$epMinutes min",
-                                                            airTimeHint = airTimeHint,
-                                                            stillPath = ep.stillPath ?: tvDetails.backdropPath,
-                                                            posterPath = tvDetails.posterPath ?: show.posterPath,
-                                                            airDateIso = airDate
-                                                        )
+
+                                    // Pobierz pełny sezon TYLKO dla aktywnie emitowanych seriali (mających nextEpisodeToAir)
+                                    val seasonNum = nextEp.seasonNumber.takeIf { it > 0 }
+                                        ?: tvDetails.numberOfSeasons
+                                        ?: show.numberOfSeasons
+                                    val episodesToCheck = if (seasonNum > 0) {
+                                        try {
+                                            tmdbApi.getTvSeasonDetails(show.id, seasonNum).episodes
+                                        } catch (_: Exception) {
+                                            listOf(nextEp)
+                                        }
+                                    } else {
+                                        listOf(nextEp)
+                                    }
+
+                                    episodesToCheck.forEach { ep ->
+                                        val airDate = ep.airDate
+                                        if (!airDate.isNullOrBlank()) {
+                                            val parsed = try { localIso.parse(airDate) } catch (_: Exception) { null }
+                                            if (parsed != null && parsed.time >= todayMillis - TimeUnit.DAYS.toMillis(1)) {
+                                                val code = "S${ep.seasonNumber}E${ep.episodeNumber}"
+                                                val titleSuffix = if (ep.name.isNotBlank()) " – ${ep.name}" else ""
+                                                val epMinutes = ep.runtime?.takeIf { it > 0 } ?: defaultRuntime
+                                                showItems.add(
+                                                    airDate to UpcomingEpisodeCardItem(
+                                                        mediaId = show.id,
+                                                        showTitle = show.title,
+                                                        episodeCodeAndTitle = "$code$titleSuffix",
+                                                        timeBadge = "$epMinutes min",
+                                                        airTimeHint = airTimeHint,
+                                                        stillPath = ep.stillPath ?: tvDetails.backdropPath,
+                                                        posterPath = tvDetails.posterPath ?: show.posterPath,
+                                                        airDateIso = airDate
                                                     )
-                                                }
+                                                )
                                             }
                                         }
                                     }
@@ -1534,38 +1585,18 @@ class WatchTimeViewModel(
                             }
                         }.awaitAll()
                     }
+                    val hadNew = chunkResults.any { it.isNotEmpty() }
                     chunkResults.forEach { collected.addAll(it) }
+                    // Aktualizuj ekran na bieżąco po każdej paczce, zamiast czekać do końca!
+                    if (hadNew) {
+                        _calendarGroups.value = buildGroups(collected)
+                    }
                 }
             } catch (_: Exception) {
                 // brak sieci
-            }
-
-            if (collected.isNotEmpty()) {
-                val grouped = collected
-                    .groupBy { it.first }
-                    .toSortedMap()
-                    .map { (dateIso, items) ->
-                        val parsed = try { isoFormat.parse(dateIso) } catch (_: Exception) { null }
-                        val diffDays = if (parsed != null) {
-                            TimeUnit.MILLISECONDS.toDays(parsed.time - todayMillis)
-                        } else 0L
-                        val badge = when {
-                            diffDays < 0L -> "wczoraj"
-                            diffDays == 0L -> "dzisiaj"
-                            diffDays == 1L -> "jutro"
-                            else -> "za $diffDays dni"
-                        }
-                        val label = if (parsed != null) displayFormat.format(parsed) else dateIso
-                        UpcomingGroup(
-                            dateLabel = label,
-                            badgeLabel = badge,
-                            episodes = items.map { it.second }.distinctBy { "${it.mediaId}_${it.episodeCodeAndTitle}" },
-                            dateIso = dateIso
-                        )
-                    }
-                _calendarGroups.value = grouped
-            } else {
-                _calendarGroups.value = emptyList()
+            } finally {
+                _calendarGroups.value = buildGroups(collected)
+                _isCalendarLoading.value = false
             }
         }
     }

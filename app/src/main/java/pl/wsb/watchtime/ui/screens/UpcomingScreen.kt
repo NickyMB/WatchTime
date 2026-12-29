@@ -66,6 +66,7 @@ fun UpcomingScreen(
     listState: LazyListState = rememberLazyListState()
 ) {
     val groups by viewModel.calendarGroups.collectAsState()
+    val isLoading by viewModel.isCalendarLoading.collectAsState()
     val coroutineScope = rememberCoroutineScope()
     val appLocale = Locale.getDefault()
 
@@ -75,7 +76,8 @@ fun UpcomingScreen(
 
     var monthOffset by rememberSaveable { mutableIntStateOf(0) }
     var selectedDateIso by rememberSaveable { mutableStateOf<String?>(null) }
-    var isCalendarExpanded by rememberSaveable { mutableStateOf(true) }
+    // Domyślnie zwinięty – użytkownik może otworzyć pełny kalendarz jednym kliknięciem
+    var isCalendarExpanded by rememberSaveable { mutableStateOf(false) }
 
     // Mapa dat ISO -> jakie typy premier (serial / film) wychodzą danego dnia
     val premiereFlagsByDate = remember(groups) {
@@ -208,6 +210,10 @@ fun UpcomingScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { isCalendarExpanded = !isCalendarExpanded }
+                        .padding(end = 6.dp, top = 2.dp, bottom = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -217,17 +223,12 @@ fun UpcomingScreen(
                         fontWeight = FontWeight.Bold,
                         fontSize = 22.sp
                     )
-                    IconButton(
-                        onClick = { isCalendarExpanded = !isCalendarExpanded },
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (isCalendarExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                            contentDescription = null,
-                            tint = Color(0xFFB5B2C2),
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = if (isCalendarExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = null,
+                        tint = PurpleAccent,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
 
                 Row(
@@ -272,48 +273,48 @@ fun UpcomingScreen(
                 }
             }
 
-            // Nawigacja między miesiącami (< Grudzień 2026 >)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                IconButton(
-                    onClick = { monthOffset -= 1 },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.ChevronLeft,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-
-                Text(
-                    text = displayedMonthTitle,
-                    color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp
-                )
-
-                IconButton(
-                    onClick = { monthOffset += 1 },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.ChevronRight,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-
             AnimatedVisibility(visible = isCalendarExpanded) {
                 Column(modifier = Modifier.padding(top = 6.dp)) {
+                    // Nawigacja między miesiącami (< Grudzień 2026 >)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        IconButton(
+                            onClick = { monthOffset -= 1 },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ChevronLeft,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+
+                        Text(
+                            text = displayedMonthTitle,
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp
+                        )
+
+                        IconButton(
+                            onClick = { monthOffset += 1 },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ChevronRight,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+
                     // Nagłówki dni tygodnia (Pn..Nd)
                     Row(modifier = Modifier.fillMaxWidth()) {
                         weekdayLabels.forEach { dow ->
@@ -428,6 +429,16 @@ fun UpcomingScreen(
             }
         }
 
+        if (isLoading && groups.isNotEmpty()) {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp),
+                color = PurpleAccent,
+                trackColor = Color.Transparent
+            )
+        }
+
         // Lista nadchodzących premier (przewija się automatycznie po wybraniu dnia w kalendarzu!)
         LazyColumn(
             state = listState,
@@ -437,6 +448,35 @@ fun UpcomingScreen(
             contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (isLoading && groups.isEmpty()) {
+                item(key = "calendar_loading") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 64.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = PurpleAccent)
+                    }
+                }
+            } else if (groups.isEmpty()) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 64.dp, horizontal = 16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(R.string.calendar_empty),
+                            color = Color(0xFF9C98A8),
+                            fontSize = 15.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+
             if (selectedHasNoPremieres) {
                 item(key = "selected_empty_day_banner") {
                     Card(
@@ -470,24 +510,6 @@ fun UpcomingScreen(
                                 }
                             }
                         }
-                    }
-                }
-            }
-
-            if (groups.isEmpty()) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 64.dp, horizontal = 16.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(R.string.calendar_empty),
-                            color = Color(0xFF9C98A8),
-                            fontSize = 15.sp,
-                            textAlign = TextAlign.Center
-                        )
                     }
                 }
             }
