@@ -36,9 +36,16 @@ object TmdbClient {
             .addQueryParameter("api_key", apiKey)
 
         // Automatycznie dopasowuje język zapytań TMDB do języka aplikacji wybranego w Androidzie
-        val currentLang = java.util.Locale.getDefault().language
-        if (currentLang == "en" && originalHttpUrl.queryParameter("language") == "pl-PL") {
-            urlBuilder.setQueryParameter("language", "en-US")
+        val tmdbLang = when (java.util.Locale.getDefault().language) {
+            "pl" -> "pl-PL"
+            "de" -> "de-DE"
+            "es" -> "es-ES"
+            "it" -> "it-IT"
+            "fr" -> "fr-FR"
+            else -> "en-US"
+        }
+        if (originalHttpUrl.queryParameter("language") == "pl-PL" && tmdbLang != "pl-PL") {
+            urlBuilder.setQueryParameter("language", tmdbLang)
         }
 
         val request = original.newBuilder()
