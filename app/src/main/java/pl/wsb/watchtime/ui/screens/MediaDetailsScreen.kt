@@ -88,7 +88,7 @@ fun MediaDetailsScreen(
                 .background(DarkBackground),
             contentAlignment = Alignment.Center
         ) {
-            Text("Nie znaleziono pozycji.", color = Color.White)
+            Text(stringResource(R.string.details_not_found), color = Color.White)
         }
         return
     }
@@ -168,7 +168,7 @@ fun MediaDetailsScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "${if (state.isMovie) "Film" else "Serial"} • ${media.genres} • TMDB ★ ${String.format(java.util.Locale.US, "%.1f", media.voteAverage)}",
+                        text = "${if (state.isMovie) stringResource(R.string.common_movie) else stringResource(R.string.common_series)} • ${media.genres} • TMDB ★ ${String.format(java.util.Locale.US, "%.1f", media.voteAverage)}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = PurpleAccent,
                         fontWeight = FontWeight.SemiBold
@@ -291,7 +291,7 @@ fun MediaDetailsScreen(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = media.overview.ifEmpty { "Brak dostępnego opisu fabuły." },
+                    text = media.overview.ifEmpty { stringResource(R.string.details_no_overview) },
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.LightGray,
                     lineHeight = 20.sp
@@ -362,7 +362,7 @@ fun MediaDetailsScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Obejrzyj film jeszcze raz (+${media.runtimeMinutes} min)",
+                                text = stringResource(R.string.details_rewatch_movie, media.runtimeMinutes),
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -476,7 +476,7 @@ fun MediaDetailsScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Zapisywanie wszystkich odcinków...",
+                                text = stringResource(R.string.details_saving_all_episodes),
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold
                             )
@@ -502,7 +502,7 @@ fun MediaDetailsScreen(
                     Spacer(modifier = Modifier.height(16.dp))
 
                     Text(
-                        text = "Wybierz Sezon",
+                        text = stringResource(R.string.details_select_season),
                         style = MaterialTheme.typography.titleMedium,
                         color = Color.White,
                         fontWeight = FontWeight.Bold
@@ -520,7 +520,7 @@ fun MediaDetailsScreen(
                             FilterChip(
                                 selected = state.selectedSeasonNumber == sNum,
                                 onClick = { viewModel.selectSeason(sNum) },
-                                label = { Text("Sezon $sNum") },
+                                label = { Text(stringResource(R.string.details_season_num, sNum)) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = PurpleAccent,
                                     selectedLabelColor = Color.Black
@@ -577,7 +577,7 @@ fun MediaDetailsScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Obejrzyj Sezon ${state.selectedSeasonNumber} jeszcze raz",
+                                text = stringResource(R.string.details_rewatch_season, state.selectedSeasonNumber),
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -585,7 +585,7 @@ fun MediaDetailsScreen(
 
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Kliknij odcinek, aby zobaczyć obsadę, muzykę i komentarze społeczności",
+                        text = stringResource(R.string.details_tap_episode_hint),
                         color = Color(0xFF9E9AAE),
                         fontSize = 12.sp
                     )
@@ -693,7 +693,7 @@ fun MediaDetailsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "Dodaj publiczną opinię",
+                        text = stringResource(R.string.details_add_review_title),
                         style = MaterialTheme.typography.titleLarge,
                         color = Color.White,
                         fontWeight = FontWeight.Bold
@@ -702,7 +702,7 @@ fun MediaDetailsScreen(
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Twoja opinia i ocena są widoczne publicznie dla innych widzów.",
+                    text = stringResource(R.string.details_add_review_desc),
                     color = Color(0xFF9C98A8),
                     fontSize = 13.sp
                 )
@@ -712,7 +712,7 @@ fun MediaDetailsScreen(
                     value = nicknameInput,
                     onValueChange = { nicknameInput = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Twój publiczny nick", color = Color(0xFF9C98A8)) },
+                    label = { Text(stringResource(R.string.details_public_nick), color = Color(0xFF9C98A8)) },
                     leadingIcon = {
                         Icon(Icons.Default.Person, contentDescription = null, tint = PurpleAccent)
                     },
@@ -730,7 +730,7 @@ fun MediaDetailsScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Ocena: ${userRating.toInt()} / 10", color = PurpleAccent, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.details_rating_out_of_10, userRating.toInt()), color = PurpleAccent, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.width(8.dp))
                     Slider(
                         value = userRating,
@@ -744,7 +744,7 @@ fun MediaDetailsScreen(
                     value = newCommentText,
                     onValueChange = { newCommentText = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Napisz recenzję lub komentarz dla społeczności...", color = Color.Gray) },
+                    placeholder = { Text(stringResource(R.string.details_review_placeholder), color = Color.Gray) },
                     shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = PurpleAccent,
@@ -769,7 +769,7 @@ fun MediaDetailsScreen(
                 ) {
                     Icon(Icons.Default.Public, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Opublikuj publicznie", color = Color.Black, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.details_publish_public), color = Color.Black, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -778,7 +778,7 @@ fun MediaDetailsScreen(
         item {
             Column(modifier = Modifier.padding(horizontal = 16.dp)) {
                 Text(
-                    text = "Komentarze społeczności (${state.comments.size})",
+                    text = stringResource(R.string.details_comments_title, state.comments.size),
                     style = MaterialTheme.typography.titleLarge,
                     color = Color.White,
                     fontWeight = FontWeight.Bold
@@ -790,7 +790,7 @@ fun MediaDetailsScreen(
         if (state.comments.isEmpty()) {
             item {
                 Text(
-                    text = "Brak komentarzy. Bądź pierwszą osobą, która oceni ten tytuł!",
+                    text = stringResource(R.string.details_comments_empty),
                     color = Color.Gray,
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
@@ -945,7 +945,7 @@ private fun EpisodeDetailsBottomSheet(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (isWatched) "Odcinek obejrzany" else "Oznacz odcinek jako obejrzany",
+                        text = if (isWatched) stringResource(R.string.details_episode_watched) else stringResource(R.string.details_mark_episode_watched),
                         color = Color.Black,
                         fontWeight = FontWeight.Bold
                     )
@@ -968,14 +968,14 @@ private fun EpisodeDetailsBottomSheet(
                 item {
                     Column(modifier = Modifier.padding(horizontal = 16.dp)) {
                         Text(
-                            text = "Opis odcinka",
+                            text = stringResource(R.string.details_episode_overview),
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
                             fontSize = 17.sp
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = state.overview.ifBlank { "Brak opisu dla tego odcinka w bazie TMDB." },
+                            text = state.overview.ifBlank { stringResource(R.string.details_episode_no_overview) },
                             color = Color(0xFFC8C5D4),
                             fontSize = 14.sp,
                             lineHeight = 20.sp
@@ -998,7 +998,7 @@ private fun EpisodeDetailsBottomSheet(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Text(
-                                    text = "Muzyka i twórcy",
+                                    text = stringResource(R.string.details_music_crew),
                                     color = PurpleAccent,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 16.sp
@@ -1015,7 +1015,7 @@ private fun EpisodeDetailsBottomSheet(
                                         Spacer(modifier = Modifier.width(10.dp))
                                         Column {
                                             Text(
-                                                text = "Muzyka i dźwięk",
+                                                text = stringResource(R.string.details_music_sound),
                                                 color = Color.White,
                                                 fontWeight = FontWeight.SemiBold,
                                                 fontSize = 14.sp
@@ -1042,7 +1042,7 @@ private fun EpisodeDetailsBottomSheet(
                                         Spacer(modifier = Modifier.width(10.dp))
                                         Column {
                                             Text(
-                                                text = "Reżyseria",
+                                                text = stringResource(R.string.details_directors),
                                                 color = Color.White,
                                                 fontWeight = FontWeight.SemiBold,
                                                 fontSize = 14.sp
@@ -1067,7 +1067,7 @@ private fun EpisodeDetailsBottomSheet(
                                         Spacer(modifier = Modifier.width(10.dp))
                                         Column {
                                             Text(
-                                                text = "Scenariusz",
+                                                text = stringResource(R.string.details_writers),
                                                 color = Color.White,
                                                 fontWeight = FontWeight.SemiBold,
                                                 fontSize = 14.sp
@@ -1090,7 +1090,7 @@ private fun EpisodeDetailsBottomSheet(
                     item {
                         Column {
                             Text(
-                                text = "Obsada i występy gościnne",
+                                text = stringResource(R.string.details_cast_guests),
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 17.sp,
@@ -1118,7 +1118,7 @@ private fun EpisodeDetailsBottomSheet(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = "Komentarze do odcinka (${state.comments.size})",
+                                text = stringResource(R.string.details_episode_comments, state.comments.size),
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 17.sp
@@ -1127,7 +1127,7 @@ private fun EpisodeDetailsBottomSheet(
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Komentarze są publiczne — widzą je inni użytkownicy oglądający ten odcinek.",
+                            text = stringResource(R.string.details_episode_comments_desc),
                             color = Color(0xFF9C98A8),
                             fontSize = 12.sp
                         )
@@ -1137,7 +1137,7 @@ private fun EpisodeDetailsBottomSheet(
                             value = nickText,
                             onValueChange = { nickText = it },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Twój publiczny nick", color = Color(0xFF9C98A8)) },
+                            label = { Text(stringResource(R.string.details_public_nick), color = Color(0xFF9C98A8)) },
                             leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, tint = PurpleAccent) },
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
@@ -1153,7 +1153,7 @@ private fun EpisodeDetailsBottomSheet(
 
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Ocena: ${commentRating.toInt()}/10", color = PurpleAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(stringResource(R.string.details_rating_out_of_10, commentRating.toInt()), color = PurpleAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                             Spacer(modifier = Modifier.width(8.dp))
                             Slider(
                                 value = commentRating,
@@ -1168,7 +1168,7 @@ private fun EpisodeDetailsBottomSheet(
                             value = commentText,
                             onValueChange = { commentText = it },
                             modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text("Podziel się wrażeniami z tego odcinka...", color = Color.Gray) },
+                            placeholder = { Text(stringResource(R.string.details_episode_comment_placeholder), color = Color.Gray) },
                             shape = RoundedCornerShape(12.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = PurpleAccent,
@@ -1194,7 +1194,7 @@ private fun EpisodeDetailsBottomSheet(
                         ) {
                             Icon(Icons.Default.Public, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Dodaj publiczny komentarz", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text(stringResource(R.string.details_add_public_comment), color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         }
                     }
                 }
@@ -1202,7 +1202,7 @@ private fun EpisodeDetailsBottomSheet(
                 if (state.comments.isEmpty()) {
                     item {
                         Text(
-                            text = "Brak komentarzy do tego odcinka. Napisz pierwszy!",
+                            text = stringResource(R.string.details_episode_comments_empty),
                             color = Color(0xFF9C98A8),
                             fontSize = 13.sp,
                             modifier = Modifier.padding(horizontal = 16.dp)
@@ -1283,7 +1283,7 @@ private fun CastPersonCard(person: EpisodePersonItem) {
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(
-                        text = "Gościnnie",
+                        text = stringResource(R.string.details_guest_star),
                         color = PurpleAccent,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold
@@ -1311,7 +1311,7 @@ private fun PublicBadge() {
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text(
-                text = "Publiczny",
+                text = stringResource(R.string.details_public_badge),
                 color = PurpleAccent,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold
@@ -1393,7 +1393,7 @@ private fun CommunityCommentCard(
                     )
                     Spacer(modifier = Modifier.width(5.dp))
                     Text(
-                        text = "Pomocny (${comment.likesCount})",
+                        text = stringResource(R.string.details_helpful, comment.likesCount),
                         color = Color(0xFFD5D2DF),
                         fontSize = 12.sp
                     )
@@ -1501,7 +1501,7 @@ private fun WatchProvidersSection(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "Sprawdzanie dostępności w serwisach streamingowych...",
+                            text = stringResource(R.string.details_providers_loading),
                             color = Color(0xFF9C98A8),
                             fontSize = 12.sp
                         )
@@ -1510,7 +1510,7 @@ private fun WatchProvidersSection(
 
                 providersInfo == null || !providersInfo.hasAny -> {
                     Text(
-                        text = "Brak informacji o dostępności w serwisach streamingowych w tym regionie.",
+                        text = stringResource(R.string.details_providers_empty),
                         color = Color(0xFF9C98A8),
                         fontSize = 13.sp
                     )

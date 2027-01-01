@@ -15,6 +15,8 @@ import pl.wsb.watchtime.domain.model.ViewerTasteProfile
 import pl.wsb.watchtime.domain.model.YearWatchedMediaItem
 import java.util.Calendar
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import kotlin.math.exp
 import kotlin.math.roundToInt
 
 class RecommendationEngineUseCase(
@@ -48,22 +50,54 @@ class RecommendationEngineUseCase(
     ): List<TmdbSearchResult> {
         return try {
             val watchedRecords = watchRecordDao.getAllRecordsDirect()
-            val watchCountByMedia = watchedRecords.groupingBy { it.mediaId }.eachCount()
+            val recordsByMedia = watchedRecords.groupBy { it.mediaId }
+            val watchCountByMedia = recordsByMedia.mapValues { it.value.size }
             val watchedIds = watchCountByMedia.keys
             val allMediaList = mediaDao.getAllMediaDirect()
             val mediaById = allMediaList.associateBy { it.id }
             val libraryIds = allMediaList.asSequence().filter { it.inLibrary }.map { it.id }.toSet()
             val excludedIds = (watchedIds + libraryIds + extraExcludedIds).toMutableSet()
 
-            val watchedTv = mutableListOf<MediaEntity>()
-            val watchedMovies = mutableListOf<MediaEntity>()
-            for (id in watchedIds.sortedByDescending { watchCountByMedia[it] ?: 0 }) {
-                val media = mediaById[id] ?: continue
-                when (media.mediaType) {
-                    "tv" -> watchedTv.add(media)
-                    "movie" -> watchedMovies.add(media)
+            // TikTok-style: obliczamy wagę zaangażowania każdego tytułu (recency decay + completion rate + kara za porzucenie/pauzę)
+            val nowMs = System.currentTimeMillis()
+            val engagementByMediaId = mutableMapOf<Long, Double>()
+            for (media in allMediaList) {
+                val recs = recordsByMedia[media.id].orEmpty()
+                if (recs.isEmpty() && !media.inLibrary) continue
+
+                val lastTs = recs.maxOfOrNull { it.watchedAt } ?: (nowMs - TimeUnit.DAYS.toMillis(30))
+                val daysAgo = TimeUnit.MILLISECONDS.toDays((nowMs - lastTs).coerceAtLeast(0L)).toDouble()
+                // Recency decay: obejrzane w tym tygodniu ma wagę ~1.0, pół roku temu ~0.35
+                val recencyMultiplier = exp(-daysAgo / 60.0).coerceIn(0.35, 1.0)
+
+                val completionSignal = if (media.mediaType == "tv") {
+                    val totalEps = media.numberOfEpisodes.coerceAtLeast(1)
+                    val uniqueEps = recs.map { (it.seasonNumber.toLong() shl 32) or it.episodeNumber.toLong() }.distinct().size
+                    val ratio = (uniqueEps.toDouble() / totalEps.toDouble()).coerceIn(0.15, 2.0)
+                    // Im większe ukończenie lub ponowne obejrzenie, tym silniejszy sygnał
+                    0.6 + ratio * 1.4
+                } else {
+                    if (recs.isNotEmpty()) 1.2 + (recs.size - 1) * 0.6 else 0.55
                 }
+
+                // Wstrzymany (porzucony) serial wysyła lekki sygnał negatywny zamiast pozytywnego!
+                val rawWeight = if (media.isPaused) {
+                    -0.7
+                } else if (recs.isEmpty() && media.inLibrary) {
+                    0.65 // Zapisany na listę „do obejrzenia” (swipe w prawo) = pozytywny sygnał
+                } else {
+                    completionSignal * recencyMultiplier
+                }
+                engagementByMediaId[media.id] = rawWeight
             }
+
+            val watchedTv = allMediaList
+                .filter { it.mediaType == "tv" && !it.isPaused && (engagementByMediaId[it.id] ?: 0.0) > 0.0 }
+                .sortedByDescending { engagementByMediaId[it.id] ?: 0.0 }
+            val watchedMovies = allMediaList
+                .filter { it.mediaType == "movie" && !it.isPaused && (engagementByMediaId[it.id] ?: 0.0) > 0.0 }
+                .sortedByDescending { engagementByMediaId[it.id] ?: 0.0 }
+            val pausedMedia = allMediaList.filter { it.isPaused }
 
             // Zbieramy gatunki z oglądanych produkcji równolegle, aby NIGDY nie zablokować ulubionego gatunku użytkownika
             val watchedGenreIds = coroutineScope {
@@ -74,8 +108,21 @@ class RecommendationEngineUseCase(
                     .toSet()
             }
 
+            // Wstrzymane/porzucone tytuły lekko obniżają wagę swoich gatunków (sygnał „skip” z TikToka)
+            val effectiveDislikes = dislikedGenreCounts.toMutableMap()
+            if (pausedMedia.isNotEmpty()) {
+                val pausedGenreIds = coroutineScope {
+                    pausedMedia.take(5).map { m -> async { getGenreIdsCached(m.id, m.mediaType) } }.awaitAll().flatten()
+                }
+                for (gid in pausedGenreIds) {
+                    if (gid !in watchedGenreIds) {
+                        effectiveDislikes[gid] = (effectiveDislikes[gid] ?: 0) + 1
+                    }
+                }
+            }
+
             // Blokujemy kategorię dopiero po 10 odrzuceniach (np. 10 horrorów) i tylko gdy użytkownik jej nie ogląda
-            val hardBlockedGenres = dislikedGenreCounts.entries
+            val hardBlockedGenres = effectiveDislikes.entries
                 .filter { (gid, dislikes) -> dislikes >= 10 && gid !in watchedGenreIds }
                 .map { it.key }
                 .toSet()
@@ -89,13 +136,14 @@ class RecommendationEngineUseCase(
                 .distinctBy { it.id }
                 .take(15)
 
-            val (tvRecs, rawMovieRecs, collectionRemainingParts) = coroutineScope {
+            val (tvRecs, rawMovieRecs, collectionRemainingParts, explorationGems) = coroutineScope {
                 val tvDeferred = async {
                     buildRichRecommendations(
                         seeds = watchedTv.take(6),
                         mediaType = "tv",
                         excludedIds = excludedIds,
-                        dislikedGenreCounts = dislikedGenreCounts,
+                        engagementByMediaId = engagementByMediaId,
+                        dislikedGenreCounts = effectiveDislikes,
                         blockedGenres = hardBlockedGenres,
                         page = page
                     )
@@ -105,7 +153,8 @@ class RecommendationEngineUseCase(
                         seeds = watchedMovies.take(6),
                         mediaType = "movie",
                         excludedIds = excludedIds,
-                        dislikedGenreCounts = dislikedGenreCounts,
+                        engagementByMediaId = engagementByMediaId,
+                        dislikedGenreCounts = effectiveDislikes,
                         blockedGenres = hardBlockedGenres,
                         page = page
                     )
@@ -120,7 +169,24 @@ class RecommendationEngineUseCase(
                         emptyList()
                     }
                 }
-                Triple(tvDeferred.await(), movieDeferred.await(), collectionDeferred.await())
+                // TikTok 80/20 Exploration: pobierz świeże, wysoko oceniane perełki (vote >= 7.2) spoza bańki!
+                val exploreDeferred = async {
+                    try {
+                        tmdbApiService.getTrendingWeekly(page = page).results
+                            .filter { item ->
+                                val t = item.effectiveMediaType
+                                (t == "tv" || t == "movie") &&
+                                    !item.posterPath.isNullOrBlank() &&
+                                    item.id !in excludedIds &&
+                                    (item.voteAverage ?: 0.0) >= 7.2 &&
+                                    item.genreIds.orEmpty().none { it in hardBlockedGenres }
+                            }
+                            .map { it.copy(mediaType = it.effectiveMediaType) }
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                }
+                Quadruple(tvDeferred.await(), movieDeferred.await(), collectionDeferred.await(), exploreDeferred.await())
             }
 
             // Pozostałe części serii (np. Shrek 2/3/4, Harry Potter 2..8, Diuna 2) trafiają na sam początek rekomendacji filmów!
@@ -128,14 +194,27 @@ class RecommendationEngineUseCase(
                 .distinctBy { it.id }
                 .take(18)
 
-            // Zawsze dociągaj kolejne strony (przeplatając Seriale i Filmy, aby w trybie „Oba” był idealny balans)
-            val combined = mutableListOf<TmdbSearchResult>()
+            // Przeplatamy Seriale i Filmy 1:1 (Exploitation 80%) + wstrzykujemy 1 perełkę Exploration co 4 karty (20%)
+            val exploitationPool = mutableListOf<TmdbSearchResult>()
             val maxPair = maxOf(tvRecs.size, movieRecs.size)
             for (i in 0 until maxPair) {
-                if (i < tvRecs.size) combined.add(tvRecs[i])
-                if (i < movieRecs.size) combined.add(movieRecs[i])
+                if (i < tvRecs.size) exploitationPool.add(tvRecs[i])
+                if (i < movieRecs.size) exploitationPool.add(movieRecs[i])
             }
-            val seenIds = combined.map { it.id }.toMutableSet()
+            val seenIds = exploitationPool.map { it.id }.toMutableSet()
+            val freshExplore = explorationGems.filter { it.id !in seenIds }
+
+            val combined = mutableListOf<TmdbSearchResult>()
+            var exploreIdx = 0
+            exploitationPool.forEachIndexed { idx, item ->
+                combined.add(item)
+                if ((idx + 1) % 4 == 0 && exploreIdx < freshExplore.size) {
+                    val gem = freshExplore[exploreIdx++]
+                    if (seenIds.add(gem.id)) {
+                        combined.add(gem)
+                    }
+                }
+            }
 
             if (combined.size < 16) {
                 try {
@@ -239,10 +318,35 @@ class RecommendationEngineUseCase(
                 }
             }
 
-            combined.filter { item -> item.id !in excludedIds }.take(32)
+            // Anti-fatigue diversity re-ranking (jak w TikToku: nie układamy dwóch identycznych gatunków obok siebie)
+            val filteredFinal = combined.filter { item -> item.id !in excludedIds }
+            rerankForDiversity(filteredFinal).take(32)
         } catch (_: Exception) {
             emptyList()
         }
+    }
+
+    private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
+    /**
+     * Dywersyfikacja kolejki (anti-fatigue): dba, by kolejne karty nie powtarzały tego samego głównego gatunku pod rząd,
+     * zachowując jednocześnie pierwsze 2 pozycje (np. bezpośrednie kontynuacje kolekcji).
+     */
+    private fun rerankForDiversity(items: List<TmdbSearchResult>): List<TmdbSearchResult> {
+        if (items.size <= 3) return items
+        val remaining = items.toMutableList()
+        val result = mutableListOf<TmdbSearchResult>()
+        // Pierwsze 2 pozycje zostawiamy na szczycie (np. kolejne części serii)
+        result.add(remaining.removeAt(0))
+        while (remaining.isNotEmpty()) {
+            val lastPrimaryGenre = result.last().genreIds.orEmpty().firstOrNull()
+            val pickIdx = if (lastPrimaryGenre != null) {
+                remaining.indexOfFirst { it.genreIds.orEmpty().firstOrNull() != lastPrimaryGenre }
+                    .takeIf { it >= 0 } ?: 0
+            } else 0
+            result.add(remaining.removeAt(pickIdx))
+        }
+        return result
     }
 
     /**
@@ -434,13 +538,14 @@ class RecommendationEngineUseCase(
         seeds: List<MediaEntity>,
         mediaType: String,
         excludedIds: Set<Long>,
+        engagementByMediaId: Map<Long, Double> = emptyMap(),
         dislikedGenreCounts: Map<Int, Int> = emptyMap(),
         blockedGenres: Set<Int> = emptySet(),
         page: Int = 1
     ): List<TmdbSearchResult> {
         if (seeds.isEmpty()) return emptyList()
 
-        val genreFreq = mutableMapOf<Int, Int>()
+        val genreAffinity = mutableMapOf<Int, Double>()
         val actorScores = mutableMapOf<Long, WatchedPersonStats>()
         val creatorScores = mutableMapOf<Long, WatchedPersonStats>()
         val keyJobs = setOf("Director", "Creator", "Executive Producer", "Showrunner", "Original Music Composer", "Writer")
@@ -454,14 +559,16 @@ class RecommendationEngineUseCase(
                     val gIds = gDef.await()
                     val credits = cDef.await()
                     val tvCreators = if (mediaType == "tv") getTvCreatorsCached(media.id) else emptyList()
-                    Triple(gIds, credits, tvCreators)
+                    val weight = (engagementByMediaId[media.id] ?: 1.0).coerceAtLeast(0.3)
+                    Quadruple(gIds, credits, tvCreators, weight)
                 }
             }.awaitAll()
         }
 
-        for ((gIds, credits, tvCreators) in seedDetails) {
+        for ((gIds, credits, tvCreators, seedWeight) in seedDetails) {
+            val intWeight = (seedWeight * 2.0).roundToInt().coerceAtLeast(1)
             for (gid in gIds) {
-                genreFreq[gid] = (genreFreq[gid] ?: 0) + 1
+                genreAffinity[gid] = (genreAffinity[gid] ?: 0.0) + seedWeight
             }
 
             credits?.cast.orEmpty()
@@ -469,7 +576,7 @@ class RecommendationEngineUseCase(
                 .take(4)
                 .forEach { member ->
                     val entry = actorScores.getOrPut(member.id) { WatchedPersonStats(member.id, member.name) }
-                    entry.weight += 1
+                    entry.weight += intWeight
                 }
 
             credits?.crew.orEmpty()
@@ -478,17 +585,18 @@ class RecommendationEngineUseCase(
                 .take(3)
                 .forEach { crew ->
                     val entry = creatorScores.getOrPut(crew.id) { WatchedPersonStats(crew.id, crew.name) }
-                    entry.weight += 1
+                    entry.weight += intWeight
                 }
 
             tvCreators.forEach { c ->
                 val entry = creatorScores.getOrPut(c.id) { WatchedPersonStats(c.id, c.name) }
-                entry.weight += 2
+                entry.weight += intWeight * 2
             }
         }
 
-        // Kandydaci z punktacją (wyżej = pasuje do wielu sygnałów: aktor/wykonawca + oglądane tematyki; niżej = odrzucane tematyki)
+        // Kandydaci z punktacją wektorową (dot-product gatunków ważony świeżością i ukończeniem + jakość + kara za odrzucenia)
         val candidateScores = linkedMapOf<Long, Pair<TmdbSearchResult, Double>>()
+        val currentYear = Calendar.getInstance().get(Calendar.YEAR)
 
         fun addCandidate(item: TmdbSearchResult, bonus: Double) {
             if (item.id in excludedIds) return
@@ -497,16 +605,19 @@ class RecommendationEngineUseCase(
             if (itemGenres.any { it in blockedGenres }) return
 
             val normalized = item.copy(mediaType = mediaType)
-            val ratingBonus = (item.voteAverage ?: 6.0) * 0.4
-            val watchedGenreBonus = itemGenres.count { it in genreFreq } * 2.0
-            val dislikePenalty = itemGenres.sumOf { dislikedGenreCounts[it] ?: 0 } * 1.5
-            val totalBonus = bonus + ratingBonus + watchedGenreBonus - dislikePenalty
+            val ratingBonus = ((item.voteAverage ?: 6.2) - 5.5).coerceAtLeast(0.0) * 1.1
+            val genreDotProduct = itemGenres.sumOf { (genreAffinity[it] ?: 0.0) * 1.6 }
+            val releaseYear = item.effectiveDate.take(4).toIntOrNull()
+            val freshnessBonus = if (releaseYear != null && releaseYear >= currentYear - 3) 0.9 else 0.0
+            val dislikePenalty = itemGenres.sumOf { dislikedGenreCounts[it] ?: 0 } * 1.8
+            val totalBonus = bonus + ratingBonus + genreDotProduct + freshnessBonus - dislikePenalty
 
             val existing = candidateScores[item.id]
             if (existing == null) {
                 candidateScores[item.id] = normalized to totalBonus
             } else {
-                candidateScores[item.id] = existing.first to (existing.second + bonus)
+                // Multi-signal boost (kandydat trafiony przez >1 źródło, np. aktor + collaborative filtering)
+                candidateScores[item.id] = existing.first to (existing.second + bonus * 0.85)
             }
         }
 
@@ -517,9 +628,9 @@ class RecommendationEngineUseCase(
                 ).distinct()
         } else emptyList()
 
-        val topGenreIds = genreFreq.entries
+        val topGenreIds = genreAffinity.entries
             .filter { it.key !in blockedGenres }
-            .sortedByDescending { it.value - (dislikedGenreCounts[it.key] ?: 0) }
+            .sortedByDescending { it.value - (dislikedGenreCounts[it.key] ?: 0) * 0.6 }
             .take(3)
             .map { it.key }
         val withoutQuery = blockedGenres.takeIf { it.isNotEmpty() }?.joinToString(",")
@@ -774,8 +885,9 @@ class RecommendationEngineUseCase(
         val sorted = weights.entries.sortedByDescending { it.value }
         val top = sorted.take(maxSlices)
         val restSum = sorted.drop(maxSlices).sumOf { it.value }
+        val otherLabel = if (java.util.Locale.getDefault().language == "pl") "Inne" else "Other"
         val combined = if (restSum > 0) {
-            top.map { it.key to it.value } + ("Inne" to restSum)
+            top.map { it.key to it.value } + (otherLabel to restSum)
         } else {
             top.map { it.key to it.value }
         }
@@ -848,10 +960,11 @@ class RecommendationEngineUseCase(
             estimated += eraAdjustment
         }
 
+        val isPl = java.util.Locale.getDefault().language == "pl"
         val finalAge = estimated.roundToInt().coerceIn(14, 65)
         val low = (finalAge - 2).coerceAtLeast(13)
         val high = (finalAge + 3).coerceAtMost(70)
-        val rangeLabel = "$low–$high lat"
+        val rangeLabel = if (isPl) "$low–$high lat" else "$low–$high yrs"
 
         val topGenresText = genreWeights.entries
             .sortedByDescending { it.value }
@@ -859,14 +972,17 @@ class RecommendationEngineUseCase(
             .joinToString(", ") { it.key }
 
         val explanation = buildString {
-            append("Szacowane na podstawie Twoich ulubionych tematyk")
-            if (topGenresText.isNotBlank()) {
-                append(" ($topGenresText)")
+            if (isPl) {
+                append("Szacowane na podstawie Twoich ulubionych tematyk")
+                if (topGenresText.isNotBlank()) append(" ($topGenresText)")
+                if (avgYear != null) append(" oraz średniego rocznika produkcji ($avgYear)")
+                append(".")
+            } else {
+                append("Estimated from your favorite themes")
+                if (topGenresText.isNotBlank()) append(" ($topGenresText)")
+                if (avgYear != null) append(" and average release year ($avgYear)")
+                append(".")
             }
-            if (avgYear != null) {
-                append(" oraz średniego rocznika produkcji ($avgYear)")
-            }
-            append(".")
         }
 
         return Triple(finalAge, rangeLabel, explanation)

@@ -89,6 +89,18 @@
     <string name="stats_friends_paste_hint">Szukaj po nicku lub wpisz kod (np. K7P9M2)</string>
     <string name="stats_friends_already_added">Znajomy ✓</string>
     <string name="stats_friends_no_search_results">Nie znaleziono użytkowników dla tej frazy.</string>
+    <string name="stats_friends_browse_all">Przeglądaj i dodaj znajomych</string>
+    <string name="stats_friends_directory_title">Wszyscy użytkownicy WatchTime (%1$d)</string>
+    <string name="stats_friends_directory_subtitle">Kliknij Dodaj, aby połączyć się obustronnie — od razu widzicie się nawzajem na swoich listach.</string>
+    <string name="stats_friends_directory_empty">Nie znaleziono jeszcze innych użytkowników.</string>
+    <string name="stats_friends_compare_title">Porównanie: Ty vs %1$s</string>
+    <string name="stats_friends_you">Ty</string>
+    <string name="stats_friends_movies_eps">%1$d filmów • %2$d odc.</string>
+    <string name="stats_friends_shared">Wspólne seriale i filmy (%1$d)</string>
+    <string name="stats_friends_watching">Co ogląda %1$s</string>
+    <string name="stats_friends_no_items">Znajomy nie ma jeszcze zapisanych tytułów w udostępnionym profilu.</string>
+    <string name="stats_friends_remove_cd">Usuń znajomego</string>
+    <string name="stats_friends_add_cd">Dodaj znajomego</string>
     <string name="stats_friends_empty">Brak dodanych znajomych. Wyślij znajomemu zaproszenie na Messengerze i wklej jego kod!</string>
     <string name="stats_friends_compare">Porównaj</string>
     <string name="stats_friends_pending">Zaproszenie wysłane • wklej kod zwrotny</string>
@@ -215,4 +227,48 @@
 
     <string name="notif_channel_community_name">Komentarze i społeczność</string>
     <string name="notif_channel_community_desc">Powiadomienia o nowych opiniach i aktywności społeczności.</string>
+
+    <!-- Dodatkowe tłumaczenia Ustawień i Szczegółów -->
+    <string name="settings_fb_profile_line">Profil: %1$s • Zsynchronizowani znajomi: %2$d</string>
+    <string name="settings_fb_last_sync">Ostatnia synchronizacja: %1$s</string>
+    <string name="settings_fb_desc">Połącz Facebooka, aby udostępniać znajomym swój profil WatchTime (%1$s) i porównywać obejrzane seriale.</string>
+    <string name="settings_checking_updates">Sprawdzanie aktualizacji na GitHubie...</string>
+    <string name="settings_update_to">Zaktualizuj do v%1$s</string>
+    <string name="settings_downloading_pct">Pobieranie v%1$s: %2$d%%</string>
+
+    <string name="details_not_found">Nie znaleziono pozycji.</string>
+    <string name="details_no_overview">Brak dostępnego opisu fabuły.</string>
+    <string name="details_rewatch_movie">Obejrzyj film jeszcze raz (+%1$d min)</string>
+    <string name="details_saving_all_episodes">Zapisywanie wszystkich odcinków...</string>
+    <string name="details_watched_whole_series">Obejrzałem cały serial</string>
+    <string name="details_watched_whole_series_again">Obejrzałem cały serial jeszcze raz (%1$d×)</string>
+    <string name="details_select_season">Wybierz Sezon</string>
+    <string name="details_season_num">Sezon %1$d</string>
+    <string name="details_rewatch_season">Obejrzyj Sezon %1$d jeszcze raz</string>
+    <string name="details_tap_episode_hint">Kliknij odcinek, aby zobaczyć obsadę, muzykę i komentarze społeczności</string>
+    <string name="details_add_review_title">Dodaj publiczną opinię</string>
+    <string name="details_add_review_desc">Twoja opinia i ocena są widoczne publicznie dla innych widzów.</string>
+    <string name="details_public_nick">Twój publiczny nick</string>
+    <string name="details_rating_out_of_10">Ocena: %1$d / 10</string>
+    <string name="details_review_placeholder">Napisz recenzję lub komentarz dla społeczności...</string>
+    <string name="details_publish_public">Opublikuj publicznie</string>
+    <string name="details_comments_title">Komentarze społeczności (%1$d)</string>
+    <string name="details_comments_empty">Brak komentarzy. Bądź pierwszą osobą, która oceni ten tytuł!</string>
+    <string name="details_episode_watched">Odcinek obejrzany</string>
+    <string name="details_mark_episode_watched">Oznacz odcinek jako obejrzany</string>
+    <string name="details_episode_overview">Opis odcinka</string>
+    <string name="details_episode_no_overview">Brak opisu dla tego odcinka w bazie TMDB.</string>
+    <string name="details_music_crew">Muzyka i twórcy</string>
+    <string name="details_music_sound">Muzyka i dźwięk</string>
+    <string name="details_directors">Reżyseria</string>
+    <string name="details_writers">Scenariusz</string>
+    <string name="details_cast_guests">Obsada i występy gościnne</string>
+    <string name="details_episode_comments">Komentarze do odcinka (%1$d)</string>
+    <string name="details_episode_comments_desc">Komentarze są publiczne — widzą je inni użytkownicy oglądający ten odcinek.</string>
+    <string name="details_episode_comment_placeholder">Podziel się wrażeniami z tego odcinka...</string>
+    <string name="details_add_public_comment">Dodaj publiczny komentarz</string>
+    <string name="details_episode_comments_empty">Brak komentarzy do tego odcinka. Napisz pierwszy!</string>
+    <string name="details_guest_star">Gościnnie</string>
+    <string name="details_public_badge">Publiczny</string>
+    <string name="details_helpful">Pomocny (%1$d)</string>
 </resources>

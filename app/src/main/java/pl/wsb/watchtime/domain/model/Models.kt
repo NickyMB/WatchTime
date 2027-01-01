@@ -58,6 +58,33 @@ data class WatchStats(
         }
 
         /**
+         * Zlokalizowany format czasu oglądania (PL: "3 dni 14 godz. 20 min", EN: "3d 14h 20m").
+         */
+        fun formatMinutesLocalized(
+            totalMin: Int,
+            isPolish: Boolean = java.util.Locale.getDefault().language == "pl"
+        ): String {
+            if (isPolish) return formatMinutes(totalMin)
+            if (totalMin <= 0) return "0 min"
+            val years = totalMin / MINUTES_PER_YEAR
+            val afterYears = totalMin % MINUTES_PER_YEAR
+            val months = afterYears / MINUTES_PER_MONTH
+            val afterMonths = afterYears % MINUTES_PER_MONTH
+            val days = afterMonths / MINUTES_PER_DAY
+            val afterDays = afterMonths % MINUTES_PER_DAY
+            val hours = afterDays / MINUTES_PER_HOUR
+            val minutes = afterDays % MINUTES_PER_HOUR
+
+            val parts = mutableListOf<String>()
+            if (years > 0) parts.add("${years}y")
+            if (months > 0) parts.add("${months}mo")
+            if (days > 0) parts.add("${days}d")
+            if (hours > 0) parts.add("${hours}h")
+            if (minutes > 0 || parts.isEmpty()) parts.add("${minutes}m")
+            return parts.joinToString(" ")
+        }
+
+        /**
          * Kompaktowy format pozostałego czasu do końca serialu/filmu (np. "58 min", "5 h 1 min", "1 d. 10 h").
          */
         fun formatCompactRemaining(totalMin: Int, isPolish: Boolean): String {
@@ -190,5 +217,6 @@ data class FriendProfileItem(
     val totalMinutes: Int,
     val watchedMoviesCount: Int,
     val watchedEpisodesCount: Int,
-    val watchingItems: List<pl.wsb.watchtime.data.remote.FriendWatchingItem> = emptyList()
+    val watchingItems: List<pl.wsb.watchtime.data.remote.FriendWatchingItem> = emptyList(),
+    val photoUrl: String? = null
 )

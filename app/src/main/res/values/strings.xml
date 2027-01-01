@@ -89,6 +89,18 @@
     <string name="stats_friends_paste_hint">Search by nickname or enter code (e.g. K7P9M2)</string>
     <string name="stats_friends_already_added">Friend ✓</string>
     <string name="stats_friends_no_search_results">No users found for this query.</string>
+    <string name="stats_friends_browse_all">Browse &amp; Add Users</string>
+    <string name="stats_friends_directory_title">All WatchTime Users (%1$d)</string>
+    <string name="stats_friends_directory_subtitle">Tap Add to become friends mutually — you will both see each other right away.</string>
+    <string name="stats_friends_directory_empty">No other users found yet.</string>
+    <string name="stats_friends_compare_title">Compare: You vs %1$s</string>
+    <string name="stats_friends_you">You</string>
+    <string name="stats_friends_movies_eps">%1$d movies • %2$d ep.</string>
+    <string name="stats_friends_shared">Shared series &amp; movies (%1$d)</string>
+    <string name="stats_friends_watching">What %1$s watches</string>
+    <string name="stats_friends_no_items">This friend has no saved titles in their profile yet.</string>
+    <string name="stats_friends_remove_cd">Remove friend</string>
+    <string name="stats_friends_add_cd">Add friend</string>
     <string name="stats_friends_empty">No friends added yet. Send an invite on Messenger and paste their code!</string>
     <string name="stats_friends_compare">Compare</string>
     <string name="stats_friends_pending">Invite sent • paste reply code</string>
@@ -215,4 +227,48 @@
 
     <string name="notif_channel_community_name">Comments &amp; Community</string>
     <string name="notif_channel_community_desc">Notifications about community reviews and activity.</string>
+
+    <!-- Extra Settings & Details localization -->
+    <string name="settings_fb_profile_line">Profile: %1$s • Synced friends: %2$d</string>
+    <string name="settings_fb_last_sync">Last sync: %1$s</string>
+    <string name="settings_fb_desc">Connect Facebook to share your WatchTime profile (%1$s) with friends and compare watched series.</string>
+    <string name="settings_checking_updates">Checking GitHub for updates...</string>
+    <string name="settings_update_to">Update to v%1$s</string>
+    <string name="settings_downloading_pct">Downloading v%1$s: %2$d%%</string>
+
+    <string name="details_not_found">Item not found.</string>
+    <string name="details_no_overview">No plot overview available.</string>
+    <string name="details_rewatch_movie">Watch movie again (+%1$d min)</string>
+    <string name="details_saving_all_episodes">Saving all episodes...</string>
+    <string name="details_watched_whole_series">Watched whole series</string>
+    <string name="details_watched_whole_series_again">Watched whole series again (%1$d×)</string>
+    <string name="details_select_season">Select Season</string>
+    <string name="details_season_num">Season %1$d</string>
+    <string name="details_rewatch_season">Watch Season %1$d again</string>
+    <string name="details_tap_episode_hint">Tap an episode to view cast, music &amp; community comments</string>
+    <string name="details_add_review_title">Add Public Review</string>
+    <string name="details_add_review_desc">Your review and rating are visible publicly to other viewers.</string>
+    <string name="details_public_nick">Your public nickname</string>
+    <string name="details_rating_out_of_10">Rating: %1$d / 10</string>
+    <string name="details_review_placeholder">Write a review or comment for the community...</string>
+    <string name="details_publish_public">Publish publicly</string>
+    <string name="details_comments_title">Community Comments (%1$d)</string>
+    <string name="details_comments_empty">No comments yet. Be the first to rate this title!</string>
+    <string name="details_episode_watched">Episode watched</string>
+    <string name="details_mark_episode_watched">Mark episode as watched</string>
+    <string name="details_episode_overview">Episode Overview</string>
+    <string name="details_episode_no_overview">No overview available for this episode in TMDB.</string>
+    <string name="details_music_crew">Music &amp; Crew</string>
+    <string name="details_music_sound">Music &amp; Sound</string>
+    <string name="details_directors">Directing</string>
+    <string name="details_writers">Writing</string>
+    <string name="details_cast_guests">Cast &amp; Guest Stars</string>
+    <string name="details_episode_comments">Episode Comments (%1$d)</string>
+    <string name="details_episode_comments_desc">Comments are public — visible to other viewers watching this episode.</string>
+    <string name="details_episode_comment_placeholder">Share your thoughts on this episode...</string>
+    <string name="details_add_public_comment">Add public comment</string>
+    <string name="details_episode_comments_empty">No comments for this episode yet. Write the first one!</string>
+    <string name="details_guest_star">Guest</string>
+    <string name="details_public_badge">Public</string>
+    <string name="details_helpful">Helpful (%1$d)</string>
 </resources>

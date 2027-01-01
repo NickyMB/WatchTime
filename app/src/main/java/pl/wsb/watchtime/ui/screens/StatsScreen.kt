@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CompareArrows
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Cake
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.ContentCopy
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import pl.wsb.watchtime.R
+import pl.wsb.watchtime.data.export.WrappedCardExporter
 import pl.wsb.watchtime.data.remote.TmdbClient
 import pl.wsb.watchtime.domain.model.FriendProfileItem
 import pl.wsb.watchtime.domain.model.PieSliceItem
@@ -73,9 +75,13 @@ fun StatsScreen(
     val recentActivities by viewModel.recentActivityList.collectAsState()
     val friendsList by viewModel.friendsList.collectAsState()
     val myFriendCode by viewModel.myFriendCode.collectAsState()
+    val myNickname by viewModel.userNickname.collectAsState()
+    val allUsersDirectory by viewModel.allUsersDirectory.collectAsState()
+    val isLoadingAllUsers by viewModel.isLoadingAllUsers.collectAsState()
     val friendSearchResults by viewModel.friendSearchResults.collectAsState()
     val isSearchingFriends by viewModel.isSearchingFriends.collectAsState()
     val myMediaList by viewModel.mediaProgressList.collectAsState()
+    val isPolish = remember { java.util.Locale.getDefault().language == "pl" }
     val tasteProfile by viewModel.viewerTasteProfile.collectAsState()
     var selectedPieTab by rememberSaveable { mutableIntStateOf(0) } // 0 = Tematyki, 1 = Aktorzy, 2 = Wykonawcy
 
@@ -86,6 +92,8 @@ fun StatsScreen(
     var friendCodeInput by remember { mutableStateOf("") }
     var selectedFriendForCompare by remember { mutableStateOf<FriendProfileItem?>(null) }
     var showInviteFriendDialog by remember { mutableStateOf(false) }
+    var showAllUsersSheet by remember { mutableStateOf(false) }
+    var showWrappedDialog by remember { mutableStateOf(false) }
     var inviteFriendNameInput by remember { mutableStateOf("") }
 
     val totalMin = stats.totalMinutes
@@ -114,6 +122,28 @@ fun StatsScreen(
         )
     }
 
+    if (showWrappedDialog) {
+        WatchTimeWrappedDialog(
+            nickname = myNickname,
+            friendCode = myFriendCode,
+            stats = stats,
+            profile = tasteProfile,
+            monthlyBars = monthlyBars,
+            onDismiss = { showWrappedDialog = false }
+        )
+    }
+
+    if (showAllUsersSheet) {
+        AllUsersDirectoryBottomSheet(
+            users = allUsersDirectory,
+            isLoading = isLoadingAllUsers,
+            existingFriendCodes = friendsList.map { it.friendCode.uppercase() }.toSet(),
+            onDismiss = { showAllUsersSheet = false },
+            onAddFriend = { user -> viewModel.addFriendMutual(user) },
+            onAddByCode = { code -> viewModel.addFriendFromInviteText(code) }
+        )
+    }
+
     // Okno wysyłania zaproszenia – od razu dodaje zapraszaną osobę do listy znajomych!
     if (showInviteFriendDialog) {
         AlertDialog(
@@ -121,18 +151,18 @@ fun StatsScreen(
             containerColor = Color(0xFF22202B),
             titleContentColor = Color.White,
             textContentColor = Color(0xFFD5D2DF),
-            title = { Text("Zaproś znajomego", fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.stats_friends_invite_title), fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Wpisz imię lub nick znajomego — od razu pojawi się na Twojej liście znajomych, a po wysłaniu zaproszenia i wklejeniu jego kodu zaktualizują się jego statystyki.",
+                        text = stringResource(R.string.stats_friends_invite_desc),
                         fontSize = 13.sp,
                         lineHeight = 18.sp
                     )
                     OutlinedTextField(
                         value = inviteFriendNameInput,
                         onValueChange = { inviteFriendNameInput = it },
-                        placeholder = { Text("Np. Kamil, Ania...", color = Color(0xFF888492)) },
+                        placeholder = { Text(stringResource(R.string.stats_friends_invite_placeholder), color = Color(0xFF888492)) },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -158,17 +188,17 @@ fun StatsScreen(
                             putExtra(Intent.EXTRA_TEXT, inviteText)
                         }
                         context.startActivity(
-                            Intent.createChooser(shareIntent, "Wyślij profil przez Facebook / Messenger")
+                            Intent.createChooser(shareIntent, "WatchTime")
                         )
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = PurpleAccent)
                 ) {
-                    Text("Dodaj i wyślij", color = Color.Black, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.stats_friends_invite_confirm), color = Color.Black, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showInviteFriendDialog = false }) {
-                    Text("Anuluj", color = Color(0xFFB5B2C2))
+                    Text(stringResource(R.string.common_cancel), color = Color(0xFFB5B2C2))
                 }
             }
         )
@@ -198,20 +228,90 @@ fun StatsScreen(
                 )
                 IconButton(
                     onClick = {
-                        val summary = "Mój wynik w WatchTime: ${WatchStats.formatMinutes(totalMin)} " +
-                            "(łącznie $totalMin min, $moviesCount filmów i $episodesCount odcinków seriali)."
-                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, summary)
-                        }
-                        context.startActivity(Intent.createChooser(shareIntent, "Udostępnij wynik WatchTime"))
+                        WrappedCardExporter.shareWrappedCard(
+                            context = context,
+                            nickname = myNickname,
+                            friendCode = myFriendCode,
+                            stats = stats,
+                            profile = tasteProfile,
+                            monthlyBars = monthlyBars
+                        )
                     }
                 ) {
                     Icon(
                         imageVector = Icons.Default.Share,
-                        contentDescription = "Udostępnij wynik",
+                        contentDescription = "Share WatchTime Wrapped",
                         tint = PurpleAccent
                     )
+                }
+            }
+        }
+
+        // Karta WatchTime Wrapped (Spotify Wrapped dla Twoich seriali i filmów)
+        item {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                Color(0xFF4A148C),
+                                Color(0xFF7B1FA2),
+                                Color(0xFFC2185B)
+                            )
+                        )
+                    )
+                    .clickable { showWrappedDialog = true }
+                    .padding(horizontal = 18.dp, vertical = 16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                tint = Color(0xFFFFD54F),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "WatchTime Wrapped",
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 18.sp
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = if (isPolish) {
+                                "Zobacz swoje podsumowanie seriali i udostępnij kartę!"
+                            } else {
+                                "Replay your series story & share your Wrapped card!"
+                            },
+                            color = Color.White.copy(alpha = 0.88f),
+                            fontSize = 12.sp
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Color.White)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = if (isPolish) "Otwórz" else "Open",
+                            color = Color(0xFF311B92),
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 12.sp
+                        )
+                    }
                 }
             }
         }
@@ -238,16 +338,20 @@ fun StatsScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(modifier = Modifier.height(14.dp))
-                    val yearLabel = when {
-                        years == 1 -> "rok"
-                        years % 10 in 2..4 && years % 100 !in 12..14 -> "lata"
-                        else -> "lat"
+                    val yearLabel = if (isPolish) {
+                        when {
+                            years == 1 -> "rok"
+                            years % 10 in 2..4 && years % 100 !in 12..14 -> "lata"
+                            else -> "lat"
+                        }
+                    } else {
+                        if (years == 1) "yr" else "yrs"
                     }
                     val timeUnits = buildList {
                         if (years > 0) add(years to yearLabel)
-                        if (years > 0 || months > 0) add(months to "mies.")
-                        if (years > 0 || months > 0 || days > 0) add(days to "dni")
-                        add(hours to "godz")
+                        if (years > 0 || months > 0) add(months to if (isPolish) "mies." else "mo")
+                        if (years > 0 || months > 0 || days > 0) add(days to if (isPolish) "dni" else "d")
+                        add(hours to if (isPolish) "godz" else "h")
                         add(mins to "min")
                     }
                     FlowRow(
@@ -686,23 +790,48 @@ fun StatsScreen(
                         }
                     }
 
+                    // Główny przycisk: Przeglądaj i dodaj wszystkich użytkowników WatchTime
                     Button(
-                        onClick = { showInviteFriendDialog = true },
+                        onClick = {
+                            viewModel.loadAllUsersDirectory()
+                            showAllUsersSheet = true
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = PurpleAccent)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Share,
+                            imageVector = Icons.Default.PersonAdd,
                             contentDescription = null,
                             tint = Color.Black,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = stringResource(R.string.stats_friends_send_invite),
+                            text = stringResource(R.string.stats_friends_browse_all),
                             color = Color.Black,
                             fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = { showInviteFriendDialog = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, PurpleAccent.copy(alpha = 0.55f))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = null,
+                            tint = PurpleAccent,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.stats_friends_send_invite),
+                            color = PurpleAccent,
+                            fontWeight = FontWeight.SemiBold,
                             fontSize = 13.sp
                         )
                     }
@@ -798,7 +927,7 @@ fun StatsScreen(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
-                                                text = "${found.friendCode} • ${WatchStats.formatMinutes(found.totalMinutes)}",
+                                                text = "${found.friendCode} • ${WatchStats.formatMinutesLocalized(found.totalMinutes, isPolish)}",
                                                 color = Color(0xFFB5B2C2),
                                                 fontSize = 11.sp
                                             )
@@ -845,7 +974,7 @@ fun StatsScreen(
 
                     if (friendsList.isEmpty()) {
                         Text(
-                            text = "Brak dodanych znajomych. Wyślij znajomemu zaproszenie na Messengerze i wklej jego kod!",
+                            text = stringResource(R.string.stats_friends_empty),
                             color = Color(0xFF888492),
                             fontSize = 13.sp
                         )
@@ -858,8 +987,15 @@ fun StatsScreen(
                                     .background(Color(0xFF1A1822))
                                     .clickable { selectedFriendForCompare = friend }
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
+                                UserAvatarCircle(
+                                    nickname = friend.nickname,
+                                    seedKey = friend.friendCode,
+                                    photoUrl = friend.photoUrl,
+                                    size = 38.dp
+                                )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = friend.nickname,
@@ -871,9 +1007,9 @@ fun StatsScreen(
                                     )
                                     Text(
                                         text = if (friend.friendCode.startsWith("INV-")) {
-                                            "Zaproszenie wysłane • wklej kod zwrotny"
+                                            stringResource(R.string.stats_friends_pending)
                                         } else {
-                                            "${WatchStats.formatMinutes(friend.totalMinutes)} • ${friend.watchedEpisodesCount} odc."
+                                            "${WatchStats.formatMinutesLocalized(friend.totalMinutes, isPolish)} • ${friend.watchedEpisodesCount} ${stringResource(R.string.home_ep_short)}"
                                         },
                                         color = if (friend.friendCode.startsWith("INV-")) Color(0xFFFFB74D) else PurpleAccent,
                                         fontSize = 12.sp
@@ -892,7 +1028,7 @@ fun StatsScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Porównaj", color = Color.White, fontSize = 12.sp)
+                                    Text(stringResource(R.string.stats_friends_compare), color = Color.White, fontSize = 12.sp)
                                 }
                                 IconButton(
                                     onClick = { viewModel.removeFriend(friend.friendCode) },
@@ -900,7 +1036,7 @@ fun StatsScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Delete,
-                                        contentDescription = "Usuń znajomego",
+                                        contentDescription = stringResource(R.string.stats_friends_remove_cd),
                                         tint = Color(0xFF888492),
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -943,7 +1079,7 @@ private fun FriendCompareBottomSheet(
         ) {
             item {
                 Text(
-                    text = "Porównanie: Ty vs ${friend.nickname}",
+                    text = stringResource(R.string.stats_friends_compare_title, friend.nickname),
                     color = PurpleAccent,
                     fontWeight = FontWeight.Bold,
                     fontSize = 22.sp
@@ -952,6 +1088,8 @@ private fun FriendCompareBottomSheet(
 
             // Porównanie czasu 1:1
             item {
+                val isPl = remember { java.util.Locale.getDefault().language == "pl" }
+                val youLabel = stringResource(R.string.stats_friends_you)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -966,21 +1104,21 @@ private fun FriendCompareBottomSheet(
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Text(
-                                text = if (iWin) "Ty 🏆" else "Ty",
+                                text = if (iWin) "$youLabel 🏆" else youLabel,
                                 color = Color(0xFFD9C9FF),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = WatchStats.formatMinutes(myStats.totalMinutes),
+                                text = WatchStats.formatMinutesLocalized(myStats.totalMinutes, isPl),
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "${myStats.watchedMoviesCount} filmów • ${myStats.watchedEpisodesCount} odc.",
+                                text = stringResource(R.string.stats_friends_movies_eps, myStats.watchedMoviesCount, myStats.watchedEpisodesCount),
                                 color = Color(0xFFC8C5D4),
                                 fontSize = 12.sp
                             )
@@ -1005,14 +1143,14 @@ private fun FriendCompareBottomSheet(
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = WatchStats.formatMinutes(friend.totalMinutes),
+                                text = WatchStats.formatMinutesLocalized(friend.totalMinutes, isPl),
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "${friend.watchedMoviesCount} filmów • ${friend.watchedEpisodesCount} odc.",
+                                text = stringResource(R.string.stats_friends_movies_eps, friend.watchedMoviesCount, friend.watchedEpisodesCount),
                                 color = Color(0xFFC8C5D4),
                                 fontSize = 12.sp
                             )
@@ -1024,7 +1162,7 @@ private fun FriendCompareBottomSheet(
             if (sharedItems.isNotEmpty()) {
                 item {
                     Text(
-                        text = "Wspólne seriale i filmy (${sharedItems.size})",
+                        text = stringResource(R.string.stats_friends_shared, sharedItems.size),
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         fontSize = 17.sp
@@ -1037,7 +1175,7 @@ private fun FriendCompareBottomSheet(
 
             item {
                 Text(
-                    text = "Co ogląda ${friend.nickname}",
+                    text = stringResource(R.string.stats_friends_watching, friend.nickname),
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
                     fontSize = 17.sp
@@ -1048,7 +1186,7 @@ private fun FriendCompareBottomSheet(
             if (toShow.isEmpty()) {
                 item {
                     Text(
-                        text = "Znajomy nie ma jeszcze zapisanych tytułów w udostępnionym profilu.",
+                        text = stringResource(R.string.stats_friends_no_items),
                         color = Color(0xFF9C98A8),
                         fontSize = 14.sp
                     )
@@ -1195,7 +1333,7 @@ private fun ViewerAgeEstimateCard(profile: ViewerTasteProfile) {
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "(ok. ${profile.estimatedAge} lat)",
+                                text = stringResource(R.string.stats_age_approx, profile.estimatedAge),
                                 color = PurpleAccent,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -1357,7 +1495,7 @@ private fun TastePieChartCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Oznacz kilka obejrzanych seriali lub filmów, aby zobaczyć wykres kołowy.",
+                            text = stringResource(R.string.stats_profile_empty),
                             color = Color(0xFF9C98A8),
                             fontSize = 13.sp
                         )
@@ -1498,13 +1636,15 @@ private fun TastePieChartCard(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
+                                        val epShort = stringResource(R.string.home_ep_short)
+                                        val movieShort = stringResource(R.string.common_movie)
                                         val countText = if (titleItem.mediaType == "tv") {
-                                            "${titleItem.watchCount} odc."
+                                            "${titleItem.watchCount} $epShort"
                                         } else {
-                                            "${titleItem.watchCount}× film"
+                                            "${titleItem.watchCount}× $movieShort"
                                         }
                                         Text(
-                                            text = "$countText • ${WatchStats.formatMinutes(titleItem.totalMinutes)}",
+                                            text = "$countText • ${WatchStats.formatMinutesLocalized(titleItem.totalMinutes)}",
                                             color = PurpleAccent,
                                             fontSize = 11.sp
                                         )
@@ -1515,6 +1655,307 @@ private fun TastePieChartCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AllUsersDirectoryBottomSheet(
+    users: List<FriendProfileItem>,
+    isLoading: Boolean,
+    existingFriendCodes: Set<String>,
+    onDismiss: () -> Unit,
+    onAddFriend: (FriendProfileItem) -> Unit,
+    onAddByCode: (String) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isPl = remember { java.util.Locale.getDefault().language == "pl" }
+    var filterText by remember { mutableStateOf("") }
+
+    val filteredUsers = remember(users, filterText) {
+        val q = filterText.trim().lowercase()
+        if (q.isBlank()) users
+        else users.filter {
+            it.nickname.lowercase().contains(q) || it.friendCode.lowercase().contains(q)
+        }
+    }
+
+    val avatarColors = remember {
+        listOf(
+            Color(0xFF7E57C2),
+            Color(0xFF26A69A),
+            Color(0xFFEF5350),
+            Color(0xFF42A5F5),
+            Color(0xFFFFA726),
+            Color(0xFFEC407A)
+        )
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = Color(0xFF1A1822)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 560.dp)
+                .padding(horizontal = 18.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Group,
+                    contentDescription = null,
+                    tint = PurpleAccent,
+                    modifier = Modifier.size(22.dp)
+                )
+                Text(
+                    text = stringResource(R.string.stats_friends_directory_title, filteredUsers.size),
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp
+                )
+            }
+
+            Text(
+                text = stringResource(R.string.stats_friends_directory_subtitle),
+                color = Color(0xFFA5A2AF),
+                fontSize = 12.sp,
+                lineHeight = 17.sp
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = filterText,
+                    onValueChange = { filterText = it },
+                    modifier = Modifier.weight(1f),
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.stats_friends_paste_hint),
+                            color = Color(0xFF888492),
+                            fontSize = 12.sp
+                        )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = PurpleAccent,
+                        unfocusedBorderColor = Color(0xFF383446),
+                        focusedContainerColor = Color(0xFF22202B),
+                        unfocusedContainerColor = Color(0xFF22202B),
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White
+                    )
+                )
+                if (filterText.trim().length >= 5 && filteredUsers.isEmpty()) {
+                    Button(
+                        onClick = {
+                            onAddByCode(filterText)
+                            filterText = ""
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = PurpleAccent)
+                    ) {
+                        Text(stringResource(R.string.common_add), color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                }
+            }
+
+            if (isLoading && users.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(160.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = PurpleAccent)
+                }
+            } else if (filteredUsers.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(R.string.stats_friends_directory_empty),
+                        color = Color(0xFF9C98A8),
+                        fontSize = 14.sp
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp)
+                ) {
+                    items(filteredUsers, key = { "dir_${it.friendCode}" }) { user ->
+                        val isAlreadyFriend = user.friendCode.uppercase() in existingFriendCodes
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF22202B))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                UserAvatarCircle(
+                                    nickname = user.nickname,
+                                    seedKey = user.friendCode,
+                                    photoUrl = user.photoUrl,
+                                    size = 42.dp
+                                )
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = user.nickname,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(Color(0xFF312C42))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = user.friendCode,
+                                                color = PurpleAccent,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "${WatchStats.formatMinutesLocalized(user.totalMinutes, isPl)} • ${stringResource(R.string.stats_friends_movies_eps, user.watchedMoviesCount, user.watchedEpisodesCount)}",
+                                        color = Color(0xFFA5A2AF),
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                if (isAlreadyFriend) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(Color(0xFF1E3A2A))
+                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.stats_friends_already_added),
+                                            color = Color(0xFF81C784),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                } else {
+                                    Button(
+                                        onClick = { onAddFriend(user) },
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = PurpleAccent),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier.height(34.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.PersonAdd,
+                                            contentDescription = stringResource(R.string.stats_friends_add_cd),
+                                            tint = Color.Black,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = stringResource(R.string.common_add),
+                                            color = Color.Black,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun UserAvatarCircle(
+    nickname: String,
+    seedKey: String,
+    photoUrl: String?,
+    size: androidx.compose.ui.unit.Dp = 40.dp
+) {
+    val palette = remember {
+        listOf(
+            Color(0xFF7E57C2),
+            Color(0xFF26A69A),
+            Color(0xFFEF5350),
+            Color(0xFF42A5F5),
+            Color(0xFFFFA726),
+            Color(0xFFEC407A)
+        )
+    }
+    val initials = remember(nickname) {
+        nickname.trim()
+            .split(" ", "_", ".")
+            .filter { it.isNotBlank() }
+            .take(2)
+            .joinToString("") { it.first().uppercase() }
+            .ifBlank { "?" }
+    }
+    val avatarColor = palette[(seedKey.hashCode().and(0x7FFFFFFF)) % palette.size]
+
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(avatarColor.copy(alpha = 0.25f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = initials,
+            color = avatarColor,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = (size.value * 0.36f).sp
+        )
+        if (!photoUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = photoUrl,
+                contentDescription = nickname,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+            )
         }
     }
 }

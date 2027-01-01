@@ -152,22 +152,23 @@ class WatchTimeViewModel(
                 .filter { it.seasonNumber > 0 }
                 .maxWithOrNull(compareBy<WatchRecordEntity> { it.seasonNumber }.thenBy { it.episodeNumber })
 
+            val isPl = Locale.getDefault().language == "pl"
             val (lastText, nextText) = if (media.mediaType == "tv") {
                 val fullSeriesRuns = if (totalEpisodes > 0) mediaRecords.size / totalEpisodes else 0
                 if (fullSeriesRuns >= 2) {
-                    "Obejrzano cały serial ${fullSeriesRuns}×" to null
+                    (if (isPl) "Obejrzano cały serial ${fullSeriesRuns}×" else "Watched full series ${fullSeriesRuns}×") to null
                 } else if (watchedCount > 0 && furthestRecord != null) {
                     val s = furthestRecord.seasonNumber
                     val e = furthestRecord.episodeNumber
-                    "Ostatni: S${s}E$e | Następny: S${s}E${e + 1}" to null
+                    (if (isPl) "Ostatni: S${s}E$e | Następny: S${s}E${e + 1}" else "Last: S${s}E$e | Next: S${s}E${e + 1}") to null
                 } else {
-                    null to "Następny do obejrzenia: S1E1"
+                    null to (if (isPl) "Następny do obejrzenia: S1E1" else "Up next: S1E1")
                 }
             } else {
                 val times = mediaRecords.count { it.seasonNumber == 0 && it.episodeNumber == 0 }
-                if (times > 1) "Obejrzano ${times}× (${media.runtimeMinutes} min)" to null
-                else if (times == 1) "Obejrzano (${media.runtimeMinutes} min)" to null
-                else null to "Do obejrzenia (${media.runtimeMinutes} min)"
+                if (times > 1) (if (isPl) "Obejrzano ${times}× (${media.runtimeMinutes} min)" else "Watched ${times}× (${media.runtimeMinutes} min)") to null
+                else if (times == 1) (if (isPl) "Obejrzano (${media.runtimeMinutes} min)" else "Watched (${media.runtimeMinutes} min)") to null
+                else null to (if (isPl) "Do obejrzenia (${media.runtimeMinutes} min)" else "Watchlist (${media.runtimeMinutes} min)")
             }
 
             val latestTimestamp = mediaRecords.maxOfOrNull { it.watchedAt } ?: 0L
@@ -371,9 +372,13 @@ class WatchTimeViewModel(
     private val _showUpdateDialog = MutableStateFlow(false)
     val showUpdateDialog: StateFlow<Boolean> = _showUpdateDialog.asStateFlow()
 
-    // Znajomi (krótki 6-znakowy kod, wyszukiwanie po nicku/kodzie + automatyczne obustronne dodawanie)
+    // Znajomi (krótki 6-znakowy kod, katalog wszystkich użytkowników, wyszukiwanie po nicku/kodzie + obustronne dodawanie)
     val friendsList: StateFlow<List<FriendProfileItem>> = syncManager.localFriends
     val myFriendCode: StateFlow<String> = syncManager.friendCode
+    private val _allUsersDirectory = MutableStateFlow<List<FriendProfileItem>>(emptyList())
+    val allUsersDirectory: StateFlow<List<FriendProfileItem>> = _allUsersDirectory.asStateFlow()
+    private val _isLoadingAllUsers = MutableStateFlow(false)
+    val isLoadingAllUsers: StateFlow<Boolean> = _isLoadingAllUsers.asStateFlow()
     private val _friendSearchResults = MutableStateFlow<List<FriendProfileItem>>(emptyList())
     val friendSearchResults: StateFlow<List<FriendProfileItem>> = _friendSearchResults.asStateFlow()
     private val _isSearchingFriends = MutableStateFlow(false)
@@ -592,7 +597,8 @@ class WatchTimeViewModel(
             totalMinutes = stats.totalMinutes,
             watchedMoviesCount = stats.watchedMoviesCount,
             watchedEpisodesCount = stats.watchedEpisodesCount,
-            watchingJson = Gson().toJson(items)
+            watchingJson = Gson().toJson(items),
+            photoUrl = syncManager.currentUser.value?.photoUrl
         )
     }
 
@@ -607,7 +613,8 @@ class WatchTimeViewModel(
             totalMinutes = totalMinutes,
             watchedMoviesCount = watchedMoviesCount,
             watchedEpisodesCount = watchedEpisodesCount,
-            watchingItems = parsedItems
+            watchingItems = parsedItems,
+            photoUrl = photoUrl
         )
     }
 
@@ -651,6 +658,29 @@ class WatchTimeViewModel(
                 }
             } catch (_: Exception) {
                 // tryb offline – lokalna lista znajomych działa bez zakłóceń
+            }
+        }
+    }
+
+    /**
+     * Pobiera katalog wszystkich zarejestrowanych użytkowników WatchTime (do ładnej listy „Dodaj znajomych”).
+     */
+    fun loadAllUsersDirectory() {
+        val api = SupabaseClient.apiService ?: return
+        val myCode = syncManager.friendCode.value.trim()
+        viewModelScope.launch(Dispatchers.IO) {
+            _isLoadingAllUsers.value = true
+            try {
+                // Upewnij się, że nasz profil jest również opublikowany w katalogu
+                runCatching { api.upsertUserProfile(buildCurrentUserProfileDto()) }
+                val all = api.getAllProfiles(order = "total_minutes.desc", limit = 100)
+                    .filter { !it.friendCode.equals(myCode, ignoreCase = true) }
+                    .map { it.toFriendProfileItem() }
+                _allUsersDirectory.value = all
+            } catch (_: Exception) {
+                // offline – zachowaj ostatnią listę
+            } finally {
+                _isLoadingAllUsers.value = false
             }
         }
     }
@@ -1683,29 +1713,31 @@ class WatchTimeViewModel(
         val countries = (details.originCountry.orEmpty() + listOfNotNull(network?.originCountry))
             .map { it.uppercase(Locale.US) }
 
+        val isPl = Locale.getDefault().language == "pl"
+        val prefix = if (isPl) "Premiera ok." else "Airs ~"
         val timeText = when {
             "netflix" in netLower || "disney" in netLower || "prime" in netLower ||
                 "amazon" in netLower || "apple tv" in netLower || "hulu" in netLower ||
                 "paramount" in netLower || "skyshowtime" in netLower || "peacock" in netLower ->
-                "Premiera ok. 09:00"
+                "$prefix 09:00"
             "hbo" in netLower || netLower == "max" || "max " in netLower ->
-                "Premiera ok. 03:00"
+                "$prefix 03:00"
             "fox" in netLower || "cbs" in netLower || "nbc" in netLower || "abc" in netLower ||
                 "the cw" in netLower || "amc" in netLower || "fx" == netLower ||
                 "showtime" in netLower || "adult swim" in netLower || "comedy central" in netLower ||
                 "syfy" in netLower || "starz" in netLower ->
-                "Premiera ok. 02:00–03:00"
+                "$prefix 02:00–03:00"
             "bbc" in netLower || "itv" in netLower || "channel 4" in netLower || "sky" in netLower ->
-                "Premiera ok. 22:00"
+                "$prefix 22:00"
             "tvp" in netLower || "tvn" in netLower || "polsat" in netLower ||
                 "canal+" in netLower || "player" in netLower || "PL" in countries ->
-                "Premiera ok. 20:00–21:00"
+                "$prefix 20:00–21:00"
             "crunchyroll" in netLower || "JP" in countries ->
-                "Premiera ok. 17:00"
+                "$prefix 17:00"
             "US" in countries ->
-                "Premiera ok. 03:00–09:00"
+                "$prefix 03:00–09:00"
             else ->
-                "Premiera ok. 09:00"
+                "$prefix 09:00"
         }
 
         return if (netName.isNotBlank()) "$timeText • $netName" else timeText
@@ -2942,13 +2974,20 @@ class WatchTimeViewModel(
         }
     }
 
-    fun onGoogleAccountPicked(accountEmail: String) {
+    fun onGoogleAccountPicked(accountEmail: String, photoUrl: String? = null) {
         val cleaned = accountEmail.trim()
         if (cleaned.isBlank()) return
         val derivedNick = syncManager.deriveNicknameFromGoogleEmail(cleaned)
+        val resolvedPhoto = photoUrl?.takeIf { it.isNotBlank() } ?: run {
+            val md5 = java.security.MessageDigest.getInstance("MD5")
+                .digest(cleaned.lowercase(Locale.US).toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+            "https://www.gravatar.com/avatar/$md5?s=200&d=404"
+        }
         syncManager.onSignInSuccess(
             email = cleaned,
-            displayName = derivedNick
+            displayName = derivedNick,
+            photoUrl = resolvedPhoto
         )
         // Przydziel unikatowy, krótki 6-znakowy kod powiązany z tym kontem Google
         val assignedCode = syncManager.assignUniqueCodeForAccount(cleaned)

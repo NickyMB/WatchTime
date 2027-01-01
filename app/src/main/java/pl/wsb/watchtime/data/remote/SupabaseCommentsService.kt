@@ -56,6 +56,7 @@ data class SupabaseUserProfileDto(
     @SerializedName("watched_movies_count") val watchedMoviesCount: Int = 0,
     @SerializedName("watched_episodes_count") val watchedEpisodesCount: Int = 0,
     @SerializedName("watching_json") val watchingJson: String = "[]",
+    @SerializedName("photo_url") val photoUrl: String? = null,
     @SerializedName("updated_at") val updatedAt: String? = null
 )
 
@@ -112,6 +113,12 @@ interface SupabaseCommentsApi {
     suspend fun searchProfiles(
         @Query("or") orFilter: String,
         @Query("limit") limit: Int = 15
+    ): List<SupabaseUserProfileDto>
+
+    @GET("rest/v1/user_profiles")
+    suspend fun getAllProfiles(
+        @Query("order") order: String = "total_minutes.desc",
+        @Query("limit") limit: Int = 100
     ): List<SupabaseUserProfileDto>
 
     @Headers("Prefer: resolution=ignore-duplicates")

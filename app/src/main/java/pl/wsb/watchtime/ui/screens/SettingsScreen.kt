@@ -311,7 +311,7 @@ fun SettingsScreen(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = "Synchronizacja z Facebookiem",
+                                text = stringResource(R.string.settings_fb_title),
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp
@@ -328,7 +328,7 @@ fun SettingsScreen(
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = if (facebookUser != null) "Połączono" else "Niepołączono",
+                                text = if (facebookUser != null) stringResource(R.string.settings_connected) else stringResource(R.string.settings_not_connected),
                                 color = if (facebookUser != null) Color(0xFF7AB3FF) else Color(0xFFB5B2C2),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -342,7 +342,7 @@ fun SettingsScreen(
 
                     if (facebookUser != null) {
                         Text(
-                            text = "Profil: ${facebookUser?.displayName} • Zsynchronizowani znajomi: ${friendsList.size}",
+                            text = stringResource(R.string.settings_fb_profile_line, facebookUser?.displayName.orEmpty(), friendsList.size),
                             color = Color(0xFFD5D2DF),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
@@ -351,7 +351,7 @@ fun SettingsScreen(
                         if (fbLast > 0L) {
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "Ostatnia synchronizacja: ${dateFormatter.format(Date(fbLast))}",
+                                text = stringResource(R.string.settings_fb_last_sync, dateFormatter.format(Date(fbLast))),
                                 color = Color(0xFF9C98A8),
                                 fontSize = 12.sp
                             )
@@ -372,7 +372,7 @@ fun SettingsScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Synchronizuj (wyślij przez FB / Messenger)",
+                                text = stringResource(R.string.settings_fb_sync_btn),
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp
@@ -416,7 +416,7 @@ fun SettingsScreen(
                                 shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = PurpleAccent)
                             ) {
-                                Text("Dodaj", color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text(stringResource(R.string.common_add), color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             }
                         }
 
@@ -425,11 +425,11 @@ fun SettingsScreen(
                             onClick = { viewModel.disconnectFacebookAccount() },
                             modifier = Modifier.align(Alignment.End)
                         ) {
-                            Text("Odłącz Facebooka", color = Color(0xFF9C98A8), fontSize = 12.sp)
+                            Text(stringResource(R.string.settings_fb_disconnect), color = Color(0xFF9C98A8), fontSize = 12.sp)
                         }
                     } else {
                         Text(
-                            text = "Połącz Facebooka, aby udostępniać znajomym swój profil WatchTime (z nickiem $userNickname) i porównywać obejrzane seriale lokalnie na telefonie.",
+                            text = stringResource(R.string.settings_fb_desc, userNickname),
                             color = Color(0xFFB5B2C2),
                             fontSize = 13.sp,
                             lineHeight = 19.sp
@@ -449,7 +449,7 @@ fun SettingsScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Połącz z Facebookiem",
+                                text = stringResource(R.string.settings_fb_connect),
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold
                             )
@@ -539,7 +539,7 @@ fun SettingsScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Synchronizacja w toku...",
+                                    text = stringResource(R.string.settings_syncing),
                                     color = PurpleAccent,
                                     fontSize = 13.sp
                                 )
@@ -577,7 +577,7 @@ fun SettingsScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Synchronizuj",
+                                text = stringResource(R.string.common_sync),
                                 color = Color.Black,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp
@@ -601,14 +601,14 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Kalendarz systemowy",
+                            text = stringResource(R.string.settings_calendar_title),
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
                             fontSize = 17.sp
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Automatycznie zapisuje nadchodzące premiery obserwowanych filmów i odcinków w kalendarzu Twojego telefonu.",
+                            text = stringResource(R.string.settings_calendar_desc),
                             color = Color(0xFFB5B2C2),
                             fontSize = 14.sp,
                             lineHeight = 20.sp
@@ -657,7 +657,7 @@ fun SettingsScreen(
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
-                            text = "Kopia w chmurze (Google Drive / OneDrive / Telefon)",
+                            text = stringResource(R.string.settings_backup_title),
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
                             fontSize = 16.sp,
@@ -666,7 +666,7 @@ fun SettingsScreen(
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "Utwórz plik kopii zapasowej, aby zapisać go w Google Drive, OneDrive lub pamięci telefonu, a następnie przywróć go wybierając plik z chmury.",
+                        text = stringResource(R.string.settings_backup_desc),
                         color = Color(0xFFB5B2C2),
                         fontSize = 14.sp,
                         lineHeight = 20.sp
@@ -691,7 +691,7 @@ fun SettingsScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Zapisz",
+                                text = stringResource(R.string.settings_backup_save),
                                 color = Color.Black,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp
@@ -713,7 +713,7 @@ fun SettingsScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Przywróć",
+                                text = stringResource(R.string.settings_backup_restore),
                                 color = Color(0xFFD5D2DF),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp
@@ -728,7 +728,7 @@ fun SettingsScreen(
                         modifier = Modifier.align(Alignment.End)
                     ) {
                         Text(
-                            text = "Eksportuj historię do CSV",
+                            text = stringResource(R.string.settings_export_csv),
                             color = PurpleAccent,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold
@@ -931,7 +931,7 @@ fun SettingsScreen(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Sprawdzanie aktualizacji na GitHubie...", color = PurpleAccent, fontSize = 13.sp)
+                                Text(stringResource(R.string.settings_checking_updates), color = PurpleAccent, fontSize = 13.sp)
                             }
                         }
                         is UpdateUiState.UpdateAvailable -> {
@@ -942,7 +942,7 @@ fun SettingsScreen(
                                 colors = ButtonDefaults.buttonColors(containerColor = PurpleAccent)
                             ) {
                                 Text(
-                                    text = "Zaktualizuj do v${st.update.latestVersion}",
+                                    text = stringResource(R.string.settings_update_to, st.update.latestVersion),
                                     color = Color.Black,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -957,7 +957,7 @@ fun SettingsScreen(
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "Pobieranie v${st.update.latestVersion}: ${(st.progress * 100).toInt()}%",
+                                    text = stringResource(R.string.settings_downloading_pct, st.update.latestVersion, (st.progress * 100).toInt()),
                                     color = PurpleAccent,
                                     fontSize = 12.sp
                                 )
@@ -1094,7 +1094,7 @@ fun SettingsScreen(
                                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = if (item.mediaType == "tv") "Serial" else "Film",
+                                            text = if (item.mediaType == "tv") stringResource(R.string.common_series) else stringResource(R.string.common_movie),
                                             color = PurpleAccent,
                                             fontSize = 11.sp
                                         )
@@ -1104,7 +1104,7 @@ fun SettingsScreen(
                                         onClick = { viewModel.restoreExcludedRecommendation(item.id) }
                                     ) {
                                         Text(
-                                            text = "Przywróć",
+                                            text = stringResource(R.string.settings_backup_restore),
                                             color = PurpleAccent,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 12.sp
@@ -1123,7 +1123,7 @@ fun SettingsScreen(
                                 border = BorderStroke(1.dp, Color(0xFF4C485B))
                             ) {
                                 Text(
-                                    text = "Przywróć wszystkie",
+                                    text = stringResource(R.string.settings_excluded_restore_all),
                                     color = Color.White,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold
